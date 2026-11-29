@@ -211,6 +211,7 @@ let editingTxId = null;
 
 let carteiraLivreSaldos = {}; 
 let gastosLivresGlobais = []; 
+let currentControleTxId = null;
 
 auth.onAuthStateChanged(async (userAuth) => {
   if (!userAuth) {
@@ -1540,6 +1541,8 @@ function renderAll() {
     renderCharts(fixed, general, leisure, invest);
     renderSubCategoryChart(currentTxMes);
   }
+
+  if (currentControleTxId) renderControleAlimentacao();
 }
 
 function formatarValorTooltip(valor) {
@@ -1841,6 +1844,21 @@ function renderTransactionsList() {
       ? `<span class="text-[9px] bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-extrabold"><i class="fa-solid fa-cloud-arrow-up text-[8px] mr-1"></i>Offline</span>`
       : '';
 
+    const isFixoAlimentacao = t.cat === 'Gastos Fixos' && t.subCat === 'Alimentação';
+    let controleAlimBtn = '';
+    if (isFixoAlimentacao) {
+      const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
+      const totalSubGastos = subGastos.reduce((s, g) => s + (Number(g.amount) || 0), 0);
+      const restanteAlim = Number(t.amount) - totalSubGastos;
+      const txtRestante = showBigBalance ? `R$ ${restanteAlim.toFixed(2).replace('.', ',')}` : '•••••';
+      controleAlimBtn = `
+        <button onclick="openControleAlimentacaoModal('${t.id}')" class="mt-2 inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 transition">
+          <i class="fa-solid fa-utensils text-[9px]"></i>
+          <span>Controle • Resta: ${txtRestante}</span>
+        </button>
+      `;
+    }
+
     const valorExibicao = showBigBalance ? `${isIncome ? '+' : '-'} R$ ${Number(t.amount).toFixed(2).replace('.', ',')}` : '•••••';
 
     container.innerHTML += `
@@ -1866,6 +1884,7 @@ function renderTransactionsList() {
               ${confirmado ? '✓ Registado' : '⏳ Pendente'}
             </button>
           </div>
+          ${controleAlimBtn}
         </div>
 
         <div class="flex flex-col items-end pl-2 shrink-0">
@@ -2269,6 +2288,151 @@ function abrirDetalhesCategoria(nomeCategoria, metaValor) {
 
 function fecharDetalhesCategoria() {
   document.getElementById('detalhesCategoriaModal').classList.add('hidden');
+}
+
+// ==========================================
+// CONTROLE INTERNO: GASTOS FIXOS > ALIMENTAÇÃO
+// ==========================================
+
+function openControleAlimentacaoModal(txId) {
+  currentControleTxId = txId;
+  document.getElementById('controleAlimentacaoModal').classList.remove('hidden');
+  renderControleAlimentacao();
+}
+
+function closeControleAlimentacaoModal() {
+  document.getElementById('controleAlimentacaoModal').classList.add('hidden');
+  currentControleTxId = null;
+}
+
+function renderControleAlimentacao() {
+  if (!currentControleTxId) return;
+  const tx = transactions.find(t => t.id === currentControleTxId);
+  if (!tx) {
+    closeControleAlimentacaoModal();
+    return;
+  }
+
+  const tituloEl = document.getElementById('tituloControleAlim');
+  if (tituloEl) tituloEl.innerText = tx.desc || 'Alimentação';
+
+  const subGastos = Array.isArray(tx.subGastos) ? tx.subGastos : [];
+  const totalGasto = subGastos.reduce((acc, g) => acc + (Number(g.amount) || 0), 0);
+  const saldoRestante = Number(tx.amount) - totalGasto;
+
+  const baseEl = document.getElementById('displayBaseAlim');
+  if (baseEl) {
+    baseEl.innerText = showBigBalance
+      ? `R$ ${Number(tx.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+      : '•••••';
+  }
+
+  const saldoEl = document.getElementById('displaySaldoAlim');
+  if (saldoEl) {
+    if (showBigBalance) {
+      saldoEl.innerText = `R$ ${saldoRestante.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+      saldoEl.className = saldoRestante < 0
+        ? "text-2xl font-black text-rose-600 dark:text-rose-400"
+        : "text-2xl font-black text-emerald-700 dark:text-emerald-400";
+    } else {
+      saldoEl.innerText = '•••••';
+      saldoEl.className = "text-2xl font-black text-emerald-700 dark:text-emerald-400";
+    }
+  }
+
+  const listaEl = document.getElementById('listaGastosAlim');
+  if (!listaEl) return;
+
+  if (subGastos.length === 0) {
+    listaEl.innerHTML = '<p class="text-xs font-bold text-slate-400 text-center py-5 bg-white dark:bg-slate-800 rounded-2xl shadow-sm">Nenhum gasto descontado ainda.</p>';
+    return;
+  }
+
+  listaEl.innerHTML = '';
+  [...subGastos].reverse().forEach(g => {
+    const dataFormatada = g.date ? g.date.split('-').reverse().join('/') : '';
+    const valorExibicao = showBigBalance ? `- R$ ${Number(g.amount).toFixed(2).replace('.', ',')}` : '- •••••';
+
+    listaEl.innerHTML += `
+      <div class="flex items-center justify-between bg-white dark:bg-slate-800 p-3.5 rounded-2xl shadow-sm dark:border dark:border-slate-700">
+        <div class="truncate pr-2 w-full">
+          <span class="text-sm font-extrabold text-slate-800 dark:text-slate-200 block truncate">${g.desc}</span>
+          <span class="text-[10px] font-bold text-slate-500 mt-0.5 block"><i class="fa-regular fa-calendar mr-1"></i>${dataFormatada}</span>
+        </div>
+        <div class="flex items-center gap-3 shrink-0 pl-2">
+          <span class="text-sm font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">${valorExibicao}</span>
+          <button onclick="deletarSubGastoAlimentacao('${g.id}')" class="text-slate-400 hover:text-rose-500 transition p-1"><i class="fa-solid fa-trash-can text-sm"></i></button>
+        </div>
+      </div>
+    `;
+  });
+}
+
+async function adicionarSubGastoAlimentacao(e) {
+  e.preventDefault();
+  if (!currentControleTxId) return;
+
+  const tx = transactions.find(t => t.id === currentControleTxId);
+  if (!tx) return;
+
+  const desc = document.getElementById('descGastoAlim').value.trim();
+  const amount = parseFloat(document.getElementById('valorGastoAlim').value);
+  if (!desc || isNaN(amount) || amount <= 0) return;
+
+  const subGastosAtuais = Array.isArray(tx.subGastos) ? [...tx.subGastos] : [];
+  subGastosAtuais.push({
+    id: 'sub_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+    desc,
+    amount,
+    date: new Date().toISOString().split('T')[0]
+  });
+
+  try {
+    await executarOperacaoFirestore(
+      db.collection('transacoes').doc(currentControleTxId).update({
+        subGastos: subGastosAtuais,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      })
+    );
+    document.getElementById('descGastoAlim').value = '';
+    document.getElementById('valorGastoAlim').value = '';
+    renderControleAlimentacao();
+    showToast("Gasto descontado do saldo de alimentação!");
+  } catch (err) {
+    console.error(err);
+    showToast("Erro ao registrar gasto.", "error");
+  }
+}
+
+async function deletarSubGastoAlimentacao(subId) {
+  if (!currentControleTxId) return;
+  const tx = transactions.find(t => t.id === currentControleTxId);
+  if (!tx) return;
+
+  const resp = await showConfirmDialog({
+    title: 'Excluir Gasto',
+    text: 'Deseja remover este gasto do controle de alimentação?',
+    confirmText: 'Excluir',
+    isDanger: true
+  });
+
+  if (resp !== 'confirm') return;
+
+  const novosSubGastos = (tx.subGastos || []).filter(g => g.id !== subId);
+
+  try {
+    await executarOperacaoFirestore(
+      db.collection('transacoes').doc(currentControleTxId).update({
+        subGastos: novosSubGastos,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      })
+    );
+    renderControleAlimentacao();
+    showToast("Gasto removido.");
+  } catch (err) {
+    console.error(err);
+    showToast("Erro ao remover gasto.", "error");
+  }
 }
 
 // ==========================================
