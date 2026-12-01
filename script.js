@@ -483,9 +483,39 @@ function atualizarOpcoesPagamentoFiltro() {
 // METAS E PERFIL
 // ==========================================
 
+function mesParaNumero(mesAnoStr) {
+  if (!mesAnoStr) return -1;
+  const [nomeMes, anoStr] = mesAnoStr.split(' ');
+  const mesIdx = mesesNomes.indexOf(nomeMes);
+  const ano = parseInt(anoStr, 10);
+  if (mesIdx === -1 || isNaN(ano)) return -1;
+  return ano * 12 + mesIdx;
+}
+
 function getMetasAtuais() {
   if (!currentWorkspace.metasPorMes) currentWorkspace.metasPorMes = {};
-  return currentWorkspace.metasPorMes[activeMonth] || { fixos: 50, gerais: 30, lazer: 10, invest: 10 };
+  if (currentWorkspace.metasPorMes[activeMonth]) {
+    return currentWorkspace.metasPorMes[activeMonth];
+  }
+
+  // Procura a meta mais recente definida antes do mês ativo
+  const alvoNum = mesParaNumero(activeMonth);
+  let melhorMes = null;
+  let maiorNum = -1;
+
+  Object.keys(currentWorkspace.metasPorMes).forEach(mesKey => {
+    const num = mesParaNumero(mesKey);
+    if (num !== -1 && num <= alvoNum && num > maiorNum) {
+      maiorNum = num;
+      melhorMes = mesKey;
+    }
+  });
+
+  if (melhorMes) {
+    return currentWorkspace.metasPorMes[melhorMes];
+  }
+
+  return { fixos: 50, gerais: 30, lazer: 10, invest: 10 };
 }
 
 function mudarModoMetas(modo) {
@@ -635,17 +665,27 @@ async function salvarMetasGrupoConfig(e) {
   try {
     const novasMetasMes = { fixos, gerais, lazer, invest };
     if (!currentWorkspace.metasPorMes) currentWorkspace.metasPorMes = {};
+
+    // Remove metas customizadas de meses futuros para que todos sigam o novo padrão
+    const alvoNum = mesParaNumero(activeMonth);
+    Object.keys(currentWorkspace.metasPorMes).forEach(mesKey => {
+      if (mesParaNumero(mesKey) > alvoNum) {
+        delete currentWorkspace.metasPorMes[mesKey];
+      }
+    });
+
     currentWorkspace.metasPorMes[activeMonth] = novasMetasMes;
 
+    // Usa update para substituir o mapa metasPorMes inteiro (garantindo a limpeza dos meses futuros)
     await executarOperacaoFirestore(
-      db.collection('workspaces').doc(currentWorkspace.id).set({
+      db.collection('workspaces').doc(currentWorkspace.id).update({
         metasPorMes: currentWorkspace.metasPorMes
-      }, { merge: true })
+      })
     );
 
     closeProfileModal();
     renderAll();
-    showToast(`Metas de ${activeMonth} atualizadas!`);
+    showToast(`Metas atualizadas para ${activeMonth} e meses seguintes!`);
   } catch (err) {
     console.error(err);
     showToast("Erro ao salvar metas.", "error");
