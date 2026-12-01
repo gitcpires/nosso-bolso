@@ -1884,7 +1884,11 @@ function renderTransactionsList() {
       ? `<span class="text-[9px] bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-extrabold"><i class="fa-solid fa-cloud-arrow-up text-[8px] mr-1"></i>Offline</span>`
       : '';
 
-    const isFixoAlimentacao = t.cat === 'Gastos Fixos' && t.subCat === 'Alimentação';
+    const isFixoAlimentacao =
+  t.cat === 'Gastos Fixos' &&
+  t.subCat === 'Alimentação' &&
+  (t.paymentMethod || '').trim().toLowerCase() === 'cartão: bradesco black';
+
     let controleAlimBtn = '';
     if (isFixoAlimentacao) {
       const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
