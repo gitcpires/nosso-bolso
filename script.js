@@ -1309,9 +1309,9 @@ async function deleteTransaction(id) {
   if (tx.parcelaGroupId && tx.parcelaGroupId.trim() !== '') {
     const resp = await showConfirmDialog({
       title: 'Lançamento Recorrente / Parcelado',
-      text: 'Este item faz parte de uma série mensal. Como deseja excluir?',
+      text: 'Este item faz parte de uma série mensal. O que deseja fazer?',
       confirmText: 'Apagar TODAS as parcelas/meses',
-      extraButton: 'Apagar APENAS este mês',
+      extraButton: tx.confirmado ? 'Voltar este mês para Pendente' : 'Apagar APENAS este mês',
       isDanger: true
     });
 
@@ -1326,20 +1326,37 @@ async function deleteTransaction(id) {
         showToast("Erro ao remover série.", "error");
       }
     } else if (resp === 'extra') {
-      try {
-        await executarOperacaoFirestore(db.collection('transacoes').doc(id).delete());
-        showToast("Lançamento deste mês removido!");
-      } catch (err) {
-        showToast("Erro ao remover.", "error");
+      if (tx.confirmado) {
+        try {
+          await executarOperacaoFirestore(
+            db.collection('transacoes').doc(id).update({
+              confirmado: false,
+              userId: '',
+              userEmail: '',
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            })
+          );
+          showToast("Lançamento voltou para pendente!", "info");
+        } catch (err) {
+          showToast("Erro ao voltar para pendente.", "error");
+        }
+      } else {
+        try {
+          await executarOperacaoFirestore(db.collection('transacoes').doc(id).delete());
+          showToast("Lançamento deste mês removido!");
+        } catch (err) {
+          showToast("Erro ao remover.", "error");
+        }
       }
     }
     return;
   }
 
   const resp = await showConfirmDialog({
-    title: 'Excluir Lançamento',
-    text: `Deseja remover "${tx.desc}"?`,
+    title: 'Gerenciar Lançamento',
+    text: `O que deseja fazer com "${tx.desc}"?`,
     confirmText: 'Sim, Excluir',
+    extraButton: tx.confirmado ? 'Voltar para Pendente' : null,
     isDanger: true
   });
 
@@ -1349,6 +1366,20 @@ async function deleteTransaction(id) {
       showToast("Lançamento removido!");
     } catch (err) {
       showToast("Erro ao apagar transação.", "error");
+    }
+  } else if (resp === 'extra') {
+    try {
+      await executarOperacaoFirestore(
+        db.collection('transacoes').doc(id).update({
+          confirmado: false,
+          userId: '',
+          userEmail: '',
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        })
+      );
+      showToast("Lançamento voltou para pendente!", "info");
+    } catch (err) {
+      showToast("Erro ao voltar para pendente.", "error");
     }
   }
 }
