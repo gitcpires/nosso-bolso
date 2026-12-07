@@ -1196,8 +1196,8 @@ async function handleSaveTransaction(e) {
           date: dataParcelaStr,
           confirmado: false,
           parcelaGroupId: groupId,
-          userId: currentUser.id,
-          userEmail: currentUser.email,
+          userId: '',
+          userEmail: '',
           workspaceId: currentWorkspace.id,
           createdAt: firebase.firestore.FieldValue.serverTimestamp(),
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -1229,8 +1229,8 @@ async function handleSaveTransaction(e) {
           date: dataParcelaStr,
           confirmado: false,
           parcelaGroupId: parcelaGroupId,
-          userId: currentUser.id,
-          userEmail: currentUser.email,
+          userId: '',
+          userEmail: '',
           workspaceId: currentWorkspace.id,
           createdAt: firebase.firestore.FieldValue.serverTimestamp(),
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -1260,6 +1260,8 @@ async function toggleConfirmTransaction(id) {
     await executarOperacaoFirestore(
       db.collection('transacoes').doc(id).update({
         confirmado: novoStatus,
+        userId: novoStatus ? currentUser.id : '',
+        userEmail: novoStatus ? currentUser.email : '',
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       })
     );
@@ -1287,6 +1289,8 @@ async function confirmarTodosPendentes() {
       const ref = db.collection('transacoes').doc(t.id);
       batch.update(ref, {
         confirmado: true,
+        userId: currentUser.id,
+        userEmail: currentUser.email,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
     });
@@ -1487,8 +1491,8 @@ async function importarGastosFixosMesAnterior() {
         month: activeMonth,
         date: novaDataStr,
         confirmado: false,
-        userId: currentUser.id,
-        userEmail: currentUser.email,
+        userId: '',
+        userEmail: '',
         workspaceId: currentWorkspace.id,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
@@ -1813,7 +1817,7 @@ function renderTransactionsList() {
       matchStatus = t.confirmado === true;
     }
 
-    const matchMembro = filtroMembro === '' || t.userEmail === filtroMembro;
+    const matchMembro = filtroMembro === '' || (t.confirmado === true && t.userEmail === filtroMembro);
     const matchCat = filtroCat === '' || t.cat === filtroCat;
     const matchSubCat = subCatsSelecionadas.length === 0 || subCatsSelecionadas.includes(t.subCat);
     
@@ -1872,23 +1876,24 @@ function renderTransactionsList() {
 
   filtered.forEach(t => {
     const isIncome = t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra';
-    const autorNome = t.userEmail ? t.userEmail.split('@')[0] : 'Membro';
     const confirmado = t.confirmado === true;
+    const autorNome = (confirmado && t.userEmail) ? t.userEmail.split('@')[0] : '';
     const labelPagamento = (t.paymentMethod || '').replace('Cartão: ', '💳 ');
     
     const catBadge = t.cat ? `<span class="text-[9px] bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full font-bold">${t.cat}</span>` : '';
     const subCatBadge = t.subCat ? `<span class="text-[9px] bg-purple-50 dark:bg-slate-800 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold">${t.subCat}</span>` : '';
     const paymentBadge = labelPagamento ? `<span class="text-[9px] bg-amber-50 dark:bg-slate-800 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">${labelPagamento}</span>` : '';
-    const userBadge = `<span class="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold"><i class="fa-solid fa-user text-[8px] mr-1"></i>${autorNome}</span>`;
+    const userBadge = autorNome
+      ? `<span class="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold"><i class="fa-solid fa-user text-[8px] mr-1"></i>${autorNome}</span>`
+      : '';
     const offlineBadge = t.isOffline
       ? `<span class="text-[9px] bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-extrabold"><i class="fa-solid fa-cloud-arrow-up text-[8px] mr-1"></i>Offline</span>`
       : '';
 
     const isFixoAlimentacao =
-  t.cat === 'Gastos Fixos' &&
-  t.subCat === 'Alimentação' &&
-  (t.paymentMethod || '').trim().toLowerCase() === 'cartão: bradesco black';
-
+      t.cat === 'Gastos Fixos' &&
+      t.subCat === 'Alimentação' &&
+      (t.paymentMethod || '').trim().toLowerCase() === 'cartão: bradesco black';
     let controleAlimBtn = '';
     if (isFixoAlimentacao) {
       const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
@@ -2038,7 +2043,7 @@ function exportarParaExcel() {
     const tipoFormatado = (t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra') ? 'Entrada' : 'Saída';
     const valorFormatado = Number(t.amount).toFixed(2).replace('.', ',');
     const statusFormatado = t.confirmado ? 'Registado' : 'Pendente';
-    const membro = t.userEmail ? t.userEmail.split('@')[0] : '';
+    const membro = (t.confirmado && t.userEmail) ? t.userEmail.split('@')[0] : '';
     const descLimpa = `"${(t.desc || '').replace(/"/g, '""')}"`;
     const cat = `"${t.cat || ''}"`;
     const subCat = `"${t.subCat || ''}"`;
