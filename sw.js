@@ -1,10 +1,17 @@
-const CACHE_NAME = 'nosso-bolso-v4';
+const CACHE_NAME = 'nosso-bolso-v5';
 
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './painel.html',
-  './script.js',
+  './core.js',
+  './ui.js',
+  './grupo.js',
+  './transacoes.js',
+  './painel.js',
+  './carteira.js',
+  './detalhes.js',
+  './navegacao.js',
   './firebase-config.js',
   './manifest.json',
   './icone-app.png',
