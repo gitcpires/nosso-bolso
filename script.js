@@ -1926,7 +1926,12 @@ function renderAll() {
     const metaEmReais = baseEntradas * (pctMeta / 100);
     const pctGasto = metaEmReais > 0 ? (gasto / metaEmReais) * 100 : 0;
     const barraPreenchida = Math.min(pctGasto, 100);
-    const estourada = metaEmReais > 0 && pctGasto > 100;
+    // Compara em centavos: sem arredondar, um gasto exatamente
+    // igual à meta podia parecer maior por erro de conta
+    // (ex.: 2500,0000000000005 em vez de 2500,00) e mostrar
+    // "estourou" sem ter estourado. Só estoura acima da meta.
+    const excessoReais = Math.round((gasto - metaEmReais) * 100) / 100;
+    const estourada = metaEmReais > 0 && excessoReais > 0;
     const quaseLa = !estourada && pctGasto >= 90;
     const corBarraFinal = estourada ? '#e11d48' : corBarra;
     const bordaCard = estourada
@@ -1936,7 +1941,7 @@ function renderAll() {
     const txtMeta = showBigBalance ? `R$ ${metaEmReais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '•••••';
     const txtPerc = showBigBalance ? `${pctGasto.toFixed(0)}%` : '••%';
     const txtAviso = estourada
-      ? (showBigBalance ? `Passou R$ ${(gasto - metaEmReais).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} da meta` : 'Passou da meta!')
+      ? (showBigBalance ? `Passou R$ ${excessoReais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} da meta` : 'Passou da meta!')
       : (quaseLa ? 'Quase lá, falta pouco' : '');
     const corAviso = estourada
       ? 'text-rose-600 dark:text-rose-400'
@@ -1975,7 +1980,7 @@ function renderAll() {
     { titulo: 'Investimentos', gasto: invest, pctMeta: metas.invest }
   ];
   const metasEstouradas = categoriasMetas
-    .map(c => ({ titulo: c.titulo, excesso: c.gasto - baseEntradas * (c.pctMeta / 100), metaEmReais: baseEntradas * (c.pctMeta / 100) }))
+    .map(c => ({ titulo: c.titulo, excesso: Math.round((c.gasto - baseEntradas * (c.pctMeta / 100)) * 100) / 100, metaEmReais: baseEntradas * (c.pctMeta / 100) }))
     .filter(c => c.metaEmReais > 0 && c.excesso > 0);
   atualizarAlertaMetas(metasEstouradas);
 
@@ -2714,7 +2719,8 @@ function abrirDetalhesCategoria(nomeCategoria, metaValor) {
   const currentTxConfirmadas = transactions.filter(t => t.month === activeMonth && t.confirmado === true && t.cat === nomeCategoria);
   
   const totalGasto = currentTxConfirmadas.reduce((s, t) => s + t.amount, 0);
-  const diferenca = metaValor - totalGasto;
+  // Mesmo arredondamento em centavos: gasto igual à meta não é "Passou".
+  const diferenca = Math.round((metaValor - totalGasto) * 100) / 100;
 
   document.getElementById('detalheCatTitulo').innerText = nomeCategoria;
   
