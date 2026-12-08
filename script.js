@@ -196,6 +196,14 @@ let categoryPieChartInstance = null;
 let evolutionBarChartInstance = null;
 let subCategoryBarChartInstance = null;
 let modoMetasAtual = 'perc';
+
+// Aviso de meta estourada: guarda as categorias que já estavam
+// estouradas para só avisar (toast) quando uma meta ESTOURA de
+// novo — e só logo depois de guardar ou confirmar um lançamento.
+// Abrir o app com a meta já estourada mostra a faixa vermelha
+// no painel, sem toast.
+let metasEstouradasAntes = new Set();
+let avisarEstouroMeta = false;
 let editingTxId = null;
 
 let carteiraLivreSaldos = {}; 
@@ -1583,6 +1591,8 @@ async function handleSaveTransaction(e) {
       showToast(qtdParcelas > 1 ? `Compra em ${qtdParcelas}x gerada com sucesso!` : "Lançamento guardado!");
     }
 
+    // Se este lançamento estourar uma meta, o próximo renderAll avisa.
+    avisarEstouroMeta = true;
     closeNewTxModal();
     document.getElementById('txForm').reset();
     toggleParcelasUI();
@@ -1608,6 +1618,8 @@ async function toggleConfirmTransaction(id) {
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       })
     );
+    // Confirmar pode estourar uma meta: o próximo renderAll avisa.
+    if (novoStatus) avisarEstouroMeta = true;
     showToast(novoStatus ? "Lançamento confirmado!" : "Marcado como pendente.", "info");
   } catch (err) {
     showToast("Erro ao alterar status.", "error");
@@ -1638,6 +1650,8 @@ async function confirmarTodosPendentes() {
       });
     });
     await executarOperacaoFirestore(batch.commit());
+    // Confirmar em lote pode estourar uma meta: o próximo renderAll avisa.
+    avisarEstouroMeta = true;
     showToast(`${pendentesDoMes.length} lançamentos confirmados!`);
   } catch (err) {
     console.error(err);
@@ -1912,32 +1926,58 @@ function renderAll() {
     const metaEmReais = baseEntradas * (pctMeta / 100);
     const pctGasto = metaEmReais > 0 ? (gasto / metaEmReais) * 100 : 0;
     const barraPreenchida = Math.min(pctGasto, 100);
-    
+    const estourada = metaEmReais > 0 && pctGasto > 100;
+    const quaseLa = !estourada && pctGasto >= 90;
+    const corBarraFinal = estourada ? '#e11d48' : corBarra;
+    const bordaCard = estourada
+      ? 'border-rose-300 dark:border-rose-500/60 ring-1 ring-rose-200 dark:ring-rose-500/30'
+      : 'border-slate-100 dark:border-slate-700';
     const txtGasto = showBigBalance ? `R$ ${gasto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '•••••';
     const txtMeta = showBigBalance ? `R$ ${metaEmReais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '•••••';
     const txtPerc = showBigBalance ? `${pctGasto.toFixed(0)}%` : '••%';
-    
+    const txtAviso = estourada
+      ? (showBigBalance ? `Passou R$ ${(gasto - metaEmReais).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} da meta` : 'Passou da meta!')
+      : (quaseLa ? 'Quase lá, falta pouco' : '');
+    const corAviso = estourada
+      ? 'text-rose-600 dark:text-rose-400'
+      : 'text-amber-600 dark:text-amber-400';
+    const corPerc = estourada ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
+
     return `
-      <div onclick="abrirDetalhesCategoria('${titulo}', ${metaEmReais})" class="bg-slate-50 dark:bg-slate-800 p-2 border border-slate-100 dark:border-slate-700 relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
+      <div onclick="abrirDetalhesCategoria('${titulo}', ${metaEmReais})" class="bg-slate-50 dark:bg-slate-800 p-2 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
         <div class="flex items-center gap-1.5 mb-1.5">
           <div class="w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${corBgIcon} ${corTextoIcon}">
             <i class="fa-solid ${icone}"></i>
           </div>
           <span class="text-[10px] font-bold text-slate-700 dark:text-slate-200">${titulo}</span>
+          ${estourada ? '<i class="fa-solid fa-triangle-exclamation text-rose-500 text-[10px] ml-auto"></i>' : ''}
         </div>
         <div>
           <div class="text-[12px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
           <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
+          ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
         <div class="flex items-center gap-1.5 mt-2">
           <div class="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-300" style="width: ${barraPreenchida}%; background-color: ${corBarra};"></div>
+            <div class="h-full rounded-full transition-all duration-300" style="width: ${barraPreenchida}%; background-color: ${corBarraFinal};"></div>
           </div>
-          <span class="text-[8px] font-black text-slate-600 dark:text-slate-300">${txtPerc}</span>
+          <span class="text-[8px] font-black ${corPerc}">${txtPerc}</span>
         </div>
       </div>
     `;
   };
+
+  // Faixa de aviso + toast quando uma meta estoura.
+  const categoriasMetas = [
+    { titulo: 'Gastos Fixos', gasto: fixed, pctMeta: metas.fixos },
+    { titulo: 'Gastos Gerais', gasto: general, pctMeta: metas.gerais },
+    { titulo: 'Lazer', gasto: leisure, pctMeta: metas.lazer },
+    { titulo: 'Investimentos', gasto: invest, pctMeta: metas.invest }
+  ];
+  const metasEstouradas = categoriasMetas
+    .map(c => ({ titulo: c.titulo, excesso: c.gasto - baseEntradas * (c.pctMeta / 100), metaEmReais: baseEntradas * (c.pctMeta / 100) }))
+    .filter(c => c.metaEmReais > 0 && c.excesso > 0);
+  atualizarAlertaMetas(metasEstouradas);
 
   const containerCat = document.getElementById('cardsCategoryContainer');
   if (containerCat) {
@@ -1961,6 +2001,40 @@ function renderAll() {
   }
 
   if (currentControleTxId) renderControleAlimentacao();
+}
+
+// Mostra (ou esconde) a faixa vermelha de meta estourada no
+// painel e, quando um lançamento acabou de estourar uma meta,
+// avisa com um toast. `estouradas` é a lista de
+// { titulo, excesso } do mês ativo.
+function atualizarAlertaMetas(estouradas) {
+  const estouradasAgora = new Set(estouradas.map(e => e.titulo));
+  if (avisarEstouroMeta) {
+    estouradas.forEach(e => {
+      if (!metasEstouradasAntes.has(e.titulo)) {
+        const msg = showBigBalance
+          ? `Atenção: ${e.titulo} passou da meta em R$ ${e.excesso.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}!`
+          : `Atenção: ${e.titulo} passou da meta!`;
+        showToast(msg, "error");
+      }
+    });
+  }
+  avisarEstouroMeta = false;
+  metasEstouradasAntes = estouradasAgora;
+
+  const banner = document.getElementById('alertaMetas');
+  if (!banner) return;
+  if (estouradas.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const texto = document.getElementById('alertaMetasTexto');
+  if (texto) {
+    texto.innerText = showBigBalance
+      ? estouradas.map(e => `${e.titulo} passou R$ ${e.excesso.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} da meta`).join(' • ')
+      : estouradas.map(e => e.titulo).join(' • ') + ' passou da meta';
+  }
+  banner.classList.remove('hidden');
 }
 
 function formatarValorTooltip(valor) {
