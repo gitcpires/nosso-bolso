@@ -487,7 +487,7 @@ function atualizarOpcoesPagamentoFiltro() {
   container.innerHTML = opcoes.map(o => {
     const valorAttr = o.valor.replace(/"/g, '&quot;');
     const valorJs = o.valor.replace(/'/g, "\\'");
-    return `<button type="button" onclick="toggleFiltroChip('pagamento', '${valorJs}', this)" data-filtro-grupo="pagamento" data-filtro-valor="${valorAttr}" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">${o.rotulo}</button>`;
+    return `<button type="button" onclick="toggleFiltroChip('pagamento', '${valorJs}', this)" data-filtro-grupo="pagamento" data-filtro-valor="${valorAttr}" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">${o.rotulo}</button>`;
   }).join('');
   atualizarVisualChips();
 }
@@ -1324,7 +1324,7 @@ async function carregarMembrosDoGrupo() {
       `;
 
       if (containerChipsMembro) {
-        containerChipsMembro.innerHTML += `<button type="button" onclick="toggleFiltroChip('membro', '${emailMembro}', this)" data-filtro-grupo="membro" data-filtro-valor="${emailMembro}" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">👤 ${nomeMembro}${ehVoce}</button>`;
+        containerChipsMembro.innerHTML += `<button type="button" onclick="toggleFiltroChip('membro', '${emailMembro}', this)" data-filtro-grupo="membro" data-filtro-valor="${emailMembro}" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">👤 ${nomeMembro}${ehVoce}</button>`;
       }
     });
 
@@ -2271,10 +2271,24 @@ function pintarChip(el, ativo) {
   el.classList.toggle('dark:bg-emerald-600', ativo);
   el.classList.toggle('text-white', ativo);
   el.classList.toggle('dark:text-white', ativo);
+  el.classList.toggle('border-emerald-600', ativo);
+  el.classList.toggle('dark:border-emerald-600', ativo);
   el.classList.toggle('bg-white', !ativo);
   el.classList.toggle('dark:bg-slate-800', !ativo);
   el.classList.toggle('text-slate-700', !ativo);
   el.classList.toggle('dark:text-slate-200', !ativo);
+  el.classList.toggle('border-slate-200', !ativo);
+  el.classList.toggle('dark:border-slate-700', !ativo);
+}
+
+// Mostra no botão "Filtros" quantos filtros estão ativos.
+function atualizarContadorFiltros() {
+  const badge = document.getElementById('filtroAtivoCount');
+  if (!badge) return;
+  const total = Object.values(filtrosSelecionados).reduce((s, set) => s + set.size, 0) +
+    document.querySelectorAll('.subcat-filter-checkbox:checked').length;
+  badge.innerText = total;
+  badge.classList.toggle('hidden', total === 0);
 }
 
 function toggleFiltroChip(grupo, valor, el) {
@@ -2318,6 +2332,8 @@ function filtrarPorCategoria(categoria) {
 function renderTransactionsList() {
   const container = document.getElementById('txListContainer');
   if (!container) return;
+
+  atualizarContadorFiltros();
 
   const transacoesDoMesAtivo = transactions.filter(t => t.month === activeMonth);
 
