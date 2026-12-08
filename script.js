@@ -1955,11 +1955,12 @@ function renderAll() {
             <i class="fa-solid ${icone}"></i>
           </div>
           <span class="text-[10px] font-bold text-slate-700 dark:text-slate-200">${titulo}</span>
-          ${estourada ? '<i class="fa-solid fa-triangle-exclamation text-rose-500 text-[10px] ml-auto"></i>' : ''}
+          ${estourada ? '<i class="fa-solid fa-triangle-exclamation text-rose-500 text-[10px]"></i>' : ''}
+          <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${pctMeta.toFixed(2)}%</span>
         </div>
         <div>
           <div class="text-[12px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
-          <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${pctMeta}% • ${txtMeta}</div>
+          <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
           ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
         <div class="flex items-center gap-1.5 mt-2">
