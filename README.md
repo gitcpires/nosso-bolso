@@ -35,7 +35,7 @@ Mudar o código do site não apaga os lançamentos. Mesmo assim, antes de qualqu
 
 A segurança depende das regras do Firestore. Elas estão versionadas aqui em `firestore.rules`, mas **só passam a valer quando publicadas** no Firebase Console > Firestore Database > Regras. Não confie só no código do navegador para proteger os dados: a regra no servidor é o que vale.
 
-Resumo das regras: transações só para membros do grupo, carteira livre só para o dono, dados de utilizadores só para si próprios, membros do mesmo grupo ou admin, e `ADMIN_UID` só para leitura do próprio utilizador. Limitação conhecida: a entrada no grupo por código de 4 dígitos continua a ser o ponto fraco — ver o comentário no topo de `firestore.rules`.
+Resumo das regras: transações só para membros do grupo, carteira livre só para o dono, dados de utilizadores só para si próprios, membros do mesmo grupo ou admin, e `ADMIN_UID` só para leitura do próprio utilizador. A entrada no grupo é por código de convite de 6 letras e números (coleção `convites`, buscado direto pelo código, sem listar grupos), e ter o código não basta: quem pede cria um pedido em `solicitacoes` e só entra depois de quem criou o grupo aprovar no popup (se quem criou já saiu do grupo, aprova quem está há mais tempo). O grupo atual com o código antigo de 4 dígitos é migrado automaticamente na primeira abertura do app depois da atualização, e o código antigo deixa de funcionar. O código pode ser trocado quando quiser em Configurações > Membros > "Gerar novo código".
 
 Versão de backup da última versão funcionando: branch `backup-2026-12-07-antes-das-mudancas` e tag `backup-2026-12-07-funcionando`.
 
