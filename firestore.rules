@@ -15,17 +15,24 @@ rules_version = '2';
 // Agora: cada colecao so permite o que o dono / membro do grupo
 // precisa, e nada mais.
 //
-// LIMITACAO CONHECIDA (entrada no grupo por codigo):
-// Para entrar num grupo, o app procura um workspace pelo codigo.
-// As regras do Firestore nao conseguem distinguir "procurar pelo
-// codigo que eu sei" de "listar todos os workspaces". Por isso a
-// listagem de workspaces continua aberta a utilizadores autenticados.
-// O que fica protegido mesmo com isso: transacoes, carteira livre
-// e dados de utilizadores de outros grupos — esses exigem ser
-// membro do grupo. O codigo de 4 digitos continua a ser o ponto
-// fraco: quem adivinhar o codigo ainda consegue entrar no grupo.
-// O proximo passo de seguranca e trocar esse codigo por um convite
-// com aprovacao de um membro, ou por um codigo bem mais longo.
+// ENTRADA NO GRUPO POR CONVITE COM APROVACAO (a partir de 2026-12-07):
+// O codigo antigo tinha 4 numeros e qualquer conta logada podia
+// listar todos os workspaces e ver os codigos. Agora o codigo tem
+// 6 letras/numeros e vive em `convites`, com o proprio codigo
+// como ID do documento. Para entrar, o app busca o convite direto
+// pelo codigo (get por ID) — sem listar nada. A listagem de
+// workspaces esta fechada (so admin), e a listagem de convites
+// tambem: quem nao souber o codigo exato nao descobre o grupo.
+// Sao 32^6 = mais de 1 bilhao de combinacoes. O codigo antigo
+// de 4 numeros deixou de funcionar; o app migra o grupo atual
+// para o codigo novo sozinho na primeira abertura depois da
+// atualizacao (ver migrarCodigoConviteAntigo em script.js).
+// Ter o codigo NAO basta para entrar: quem pede cria um pedido
+// em `solicitacoes` e so entra depois de quem criou o grupo
+// aprovar no popup — ou, se quem criou ja saiu do grupo, de quem
+// esta ha mais tempo no grupo. A aprovacao so muda o estado do
+// pedido; e o proprio aparelho de quem pediu que entra no grupo,
+// porque cada um so pode editar o seu proprio doc em `users`.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -80,15 +87,79 @@ service cloud.firestore {
     }
 
     // 3. workspaces: ler o proprio grupo, criar o seu proprio grupo
-    // (id ws_<uid>), editar/apagar so sendo membro.
-    // Ver a limitacao no topo sobre a listagem por codigo.
+    // (id ws_<uid>), editar/apagar so sendo membro. A listagem
+    // esta fechada: entrar no grupo faz-se pelo convite (abaixo),
+    // sem listar workspaces.
     match /workspaces/{workspaceId} {
       allow get: if isSignedIn()
         && (isMemberOf(workspaceId) || isAdmin());
-      allow list: if isSignedIn();
+      allow list: if isAdmin();
       allow create: if isSignedIn()
         && workspaceId == 'ws_' + request.auth.uid;
       allow update, delete: if isMemberOf(workspaceId) || isAdmin();
+    }
+
+    // 3b. convites: o documento tem como ID o proprio codigo
+    // (6 letras/numeros). Qualquer utilizador logado pode buscar
+    // UM convite pelo codigo que conhece (get), mas ninguem pode
+    // listar os convites — por isso o codigo nao pode ser
+    // descoberto por enumeracao. Criar, editar ou apagar um
+    // convite so sendo membro do grupo a que ele pertence.
+    match /convites/{codigo} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.workspaceId is string
+        && isMemberOf(request.resource.data.workspaceId);
+      allow update, delete: if isSignedIn()
+        && isMemberOf(resource.data.workspaceId);
+    }
+
+    // Quem pode aprovar um pedido de entrada num grupo: quem
+    // criou o grupo (campo criadoPor do workspace). Se quem criou
+    // ja nao for membro do grupo, qualquer membro pode aprovar
+    // (o app so mostra o popup a quem esta ha mais tempo).
+    function isApprover(wsId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/workspaces/$(wsId))
+        && (get(/databases/$(database)/documents/workspaces/$(wsId)).data.criadoPor == request.auth.uid
+          || (get(/databases/$(database)/documents/workspaces/$(wsId)).data.criadoPor != null
+            && !(exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/workspaces/$(wsId)).data.criadoPor))
+              && get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/workspaces/$(wsId)).data.criadoPor)).data.workspaceId == wsId)
+            && isMemberOf(wsId)));
+    }
+
+    // 3c. solicitacoes: pedidos de entrada num grupo. O documento
+    // tem como ID o uid de quem pede (um pedido por utilizador).
+    // Criar exige saber o codigo do convite (a regra confirma que
+    // o codigo existe e aponta para o grupo do pedido). Ler o
+    // pedido: quem pediu, membros do grupo ou admin. Aprovar ou
+    // recusar: so quem pode aprovar (acima), so muda o estado e
+    // so enquanto o pedido esta pendente. Apagar: quem pediu,
+    // quem pode aprovar ou admin.
+    match /solicitacoes/{userId} {
+      allow get: if isSignedIn()
+        && (request.auth.uid == resource.data.userId
+          || isMemberOf(resource.data.workspaceId)
+          || isAdmin());
+      allow list: if isAdmin()
+        || (isSignedIn() && isMemberOf(resource.data.workspaceId));
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.workspaceId is string
+        && request.resource.data.codigo is string
+        && get(/databases/$(database)/documents/convites/$(request.resource.data.codigo)).data.workspaceId == request.resource.data.workspaceId
+        && get(/databases/$(database)/documents/convites/$(request.resource.data.codigo)).data.ativo == true;
+      allow update: if isApprover(resource.data.workspaceId)
+        && resource.data.status == 'pendente'
+        && request.resource.data.status in ['aprovado', 'recusado']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isSignedIn()
+        && (request.auth.uid == resource.data.userId
+          || isApprover(resource.data.workspaceId)
+          || isAdmin());
     }
 
     // 4. transacoes: so membros do grupo dono do lancamento.

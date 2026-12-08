@@ -136,14 +136,28 @@
       <div class="space-y-3">
         <button onclick="criarNovoWorkspace()" class="w-full p-4 rounded-2xl border-2 border-brand-green/35 bg-brand-green/10 text-left transition"><span class="text-xs font-extrabold text-brand-dark dark:text-brand-green">Criar Novo Grupo</span></button>
         <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
-          <span class="text-xs font-extrabold">Entrar com Código</span>
+          <span class="text-xs font-extrabold">Entrar com Código de Convite</span>
           <div class="flex gap-2">
-            <input type="text" id="inputWorkspaceCode" maxlength="4" placeholder="Ex: 8660" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-center text-xs font-bold" />
+            <input type="text" id="inputWorkspaceCode" maxlength="6" placeholder="Ex: K7M2QX" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-center text-xs font-bold uppercase" />
             <button onclick="entrarGrupoExistente()" class="bg-brand-green text-white px-4 rounded-xl text-xs font-bold">Entrar</button>
           </div>
         </div>
       </div>
       <div id="setupMsg" class="hidden"></div>
+      <button id="btnCancelarPedido" onclick="cancelarSolicitacaoEntrada()" class="hidden w-full py-2 text-xs font-bold text-rose-600 hover:text-rose-700">Cancelar pedido</button>
+    </div>
+  </div>
+
+  <!-- POPUP: pedido para entrar no grupo (só quem criou o grupo vê) -->
+  <div id="solicitacaoModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 hidden backdrop-blur-md">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] space-y-4 shadow-2xl text-center">
+      <div class="w-16 h-16 bg-brand-green/10 text-brand-green rounded-2xl flex items-center justify-center mx-auto text-2xl"><i class="fa-solid fa-user-plus"></i></div>
+      <h3 class="text-base font-extrabold">Pedido para entrar no grupo</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400"><span id="solicitacaoEmail" class="font-bold text-slate-700 dark:text-slate-200">alguém</span> quer entrar no seu grupo. Quer aprovar?</p>
+      <div class="flex gap-2">
+        <button onclick="recusarSolicitacao()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl text-xs font-extrabold transition">Recusar</button>
+        <button onclick="aprovarSolicitacao()" class="flex-1 py-3 bg-brand-green text-white rounded-2xl text-xs font-extrabold transition">Aprovar</button>
+      </div>
     </div>
   </div>
 
@@ -620,7 +634,10 @@
               <span class="text-[10px] font-bold text-slate-400 uppercase block">Código Convite do Grupo</span>
               <div id="profileWorkspaceCodeDisplay" class="text-lg font-black text-brand-green tracking-widest">----</div>
             </div>
-            <button onclick="copyWorkspaceCountCode()" class="px-3.5 py-2 bg-brand-green text-white rounded-xl text-[11px] font-extrabold shadow-sm"><i class="fa-solid fa-copy mr-1"></i>Copiar</button>
+            <div class="flex flex-col gap-2 shrink-0">
+              <button onclick="copyWorkspaceCountCode()" class="px-3.5 py-2 bg-brand-green text-white rounded-xl text-[11px] font-extrabold shadow-sm"><i class="fa-solid fa-copy mr-1"></i>Copiar</button>
+              <button onclick="gerarNovoCodigoConvite()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-extrabold shadow-sm"><i class="fa-solid fa-rotate mr-1"></i>Gerar novo código</button>
+            </div>
           </div>
 
           <div class="space-y-2">

@@ -274,11 +274,19 @@ auth.onAuthStateChanged(async (userAuth) => {
     if (!userData.workspaceId) {
       document.getElementById('loadingScreen').classList.add('hidden');
       document.getElementById('setupWorkspaceModal').classList.remove('hidden');
+      // Se já enviou um pedido de entrada, volta a acompanhá-lo.
+      verificarPedidoPendenteAoEntrar();
       return;
     }
 
     currentWorkspace.id = userData.workspaceId;
     currentWorkspace.code = userData.workspaceCode || '----';
+
+    // Grupo antigo (código de 4 números): troca pelo convite
+    // novo de 8 caracteres na primeira abertura com internet.
+    if (navigator.onLine && codigoConviteAntigo(currentWorkspace.code)) {
+      migrarCodigoConviteAntigo();
+    }
 
     if (!sessaoIniciada) {
       document.getElementById('loadingScreen').classList.add('hidden');
@@ -714,6 +722,12 @@ async function deixarGrupo() {
       const txsQuery = await db.collection('transacoes').where('workspaceId', '==', wsIdAtual).get();
       txsQuery.forEach(doc => batch.delete(doc.ref));
 
+      // Apaga também o convite do grupo, para o código não
+      // continuar a dar entrada num grupo que deixou de existir.
+      if (currentWorkspace.code && !codigoConviteAntigo(currentWorkspace.code)) {
+        batch.delete(db.collection('convites').doc(currentWorkspace.code));
+      }
+
       const wsRef = db.collection('workspaces').doc(wsIdAtual);
       batch.delete(wsRef);
 
@@ -734,6 +748,164 @@ async function deixarGrupo() {
   }
 }
 
+// ==========================================
+// CÓDIGO DE CONVITE DO GRUPO (6 letras/números)
+// ==========================================
+// Antes o código tinha 4 números e qualquer conta logada podia
+// listar todos os grupos e ver os códigos. Agora o código tem
+// 6 caracteres (letras e números, sem 0/O/1/I para não confundir)
+// e vive num documento próprio em `convites`, com o código como
+// ID do documento. Para entrar, o app busca o convite direto
+// pelo código — sem listar grupos. Quem não souber o código
+// não consegue nem descobrir que o grupo existe: são mais de
+// 1 bilhão de combinações possíveis.
+// Alfabeto com 32 caracteres: 32^6 = 1.073.741.824 códigos.
+//
+// Entrar no grupo tem 2 passos: quem pede o código envia um
+// pedido (coleção `solicitacoes`) e só entra depois de quem
+// criou o grupo aprovar no popup — ou, se quem criou já saiu
+// do grupo, de quem está há mais tempo no grupo. Quem pede
+// acompanha o pedido e entra sozinho quando for aprovado.
+const ALFABETO_CODIGO_CONVITE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function gerarCodigoConvite() {
+  let codigo = '';
+  const alfabeto = ALFABETO_CODIGO_CONVITE;
+  if (window.crypto && window.crypto.getRandomValues) {
+    const numeros = new Uint32Array(6);
+    window.crypto.getRandomValues(numeros);
+    for (let i = 0; i < 6; i++) codigo += alfabeto[numeros[i] % alfabeto.length];
+  } else {
+    for (let i = 0; i < 6; i++) codigo += alfabeto[Math.floor(Math.random() * alfabeto.length)];
+  }
+  return codigo;
+}
+
+// Gera um código que ainda não existe em `convites`.
+// Devolve null se não conseguir em 10 tentativas.
+async function gerarCodigoConviteUnico() {
+  for (let tentativa = 0; tentativa < 10; tentativa++) {
+    const codigo = gerarCodigoConvite();
+    const doc = await db.collection('convites').doc(codigo).get();
+    if (!doc.exists) return codigo;
+  }
+  return null;
+}
+
+function codigoConviteAntigo(codigo) {
+  // Código antigo: 4 números. Código novo: 6 letras/números.
+  return !codigo || codigo === '----' || codigo.length !== 6;
+}
+
+// Atualiza o código mostrado na tela e guardado no aparelho.
+function atualizarCodigoNaTela(novoCodigo) {
+  currentWorkspace.code = novoCodigo;
+  const el = document.getElementById('profileWorkspaceCodeDisplay');
+  if (el) el.innerText = novoCodigo;
+  const sessao = JSON.parse(localStorage.getItem('nossoBolsoSession') || 'null');
+  if (sessao) {
+    sessao.workspaceCode = novoCodigo;
+    localStorage.setItem('nossoBolsoSession', JSON.stringify(sessao));
+  }
+}
+
+// Migração do grupo atual: quem ainda tem o código antigo de
+// 4 números ganha um convite novo de 6 caracteres na primeira
+// vez que abre o app depois desta atualização. O código antigo
+// deixa de funcionar para entrar no grupo — só quem tiver o
+// código novo entra. Se o outro membro já migrou, este aparelho
+// só passa a mostrar o código novo (o outro membro atualiza o
+// dele sozinho quando abrir o app). Aproveita e grava quem criou
+// o grupo (criadoPor), que é quem aprova novos pedidos de entrada.
+async function migrarCodigoConviteAntigo() {
+  try {
+    const wsRef = db.collection('workspaces').doc(currentWorkspace.id);
+    const wsDoc = await wsRef.get();
+    if (!wsDoc.exists) return;
+
+    const codigoAtual = wsDoc.data().code || '';
+    if (codigoAtual && !codigoConviteAntigo(codigoAtual)) {
+      // Já migrado por outro membro/aparelho: sincroniza este aparelho.
+      if (!wsDoc.data().criadoPor) {
+        await wsRef.update({ criadoPor: currentWorkspace.id.replace('ws_', '') }).catch(() => {});
+      }
+      if (codigoAtual !== currentWorkspace.code) {
+        await db.collection('users').doc(currentUser.id).set(
+          { workspaceCode: codigoAtual }, { merge: true });
+        atualizarCodigoNaTela(codigoAtual);
+      }
+      return;
+    }
+
+    const novoCodigo = await gerarCodigoConviteUnico();
+    if (!novoCodigo) return;
+
+    await db.collection('convites').doc(novoCodigo).set({
+      workspaceId: currentWorkspace.id,
+      criadoPor: currentUser.id,
+      criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+      ativo: true
+    });
+    const atualizacaoWs = { code: novoCodigo };
+    if (!wsDoc.data().criadoPor) {
+      atualizacaoWs.criadoPor = currentWorkspace.id.replace('ws_', '');
+    }
+    await wsRef.update(atualizacaoWs);
+    await db.collection('users').doc(currentUser.id).set(
+      { workspaceCode: novoCodigo }, { merge: true });
+    atualizarCodigoNaTela(novoCodigo);
+  } catch (err) {
+    // A migração é silenciosa: o grupo continua a funcionar e
+    // tenta de novo na próxima abertura do app.
+    console.error('Migração do código do grupo falhou:', err);
+  }
+}
+
+// Gera um código novo e invalida o antigo. O outro membro do
+// grupo vê o código novo quando abrir o app de novo.
+async function gerarNovoCodigoConvite() {
+  if (!navigator.onLine) {
+    showToast("Conecte-se à internet para gerar um novo código.", "error");
+    return;
+  }
+
+  const resp = await showConfirmDialog({
+    title: 'Gerar novo código?',
+    text: 'O código atual deixa de funcionar. Quem tiver o código antigo não entra mais no grupo. A outra pessoa do grupo precisa abrir o app de novo para ver o código novo.',
+    confirmText: 'Sim, gerar novo'
+  });
+  if (resp !== 'confirm') return;
+
+  try {
+    const codigoAntigo = currentWorkspace.code;
+    const novoCodigo = await gerarCodigoConviteUnico();
+    if (!novoCodigo) {
+      showToast("Não foi possível gerar o código. Tente novamente.", "error");
+      return;
+    }
+
+    await db.collection('convites').doc(novoCodigo).set({
+      workspaceId: currentWorkspace.id,
+      criadoPor: currentUser.id,
+      criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+      ativo: true
+    });
+    await db.collection('workspaces').doc(currentWorkspace.id).update({ code: novoCodigo });
+    await db.collection('users').doc(currentUser.id).set(
+      { workspaceCode: novoCodigo }, { merge: true });
+
+    if (codigoAntigo && !codigoConviteAntigo(codigoAntigo) && codigoAntigo !== novoCodigo) {
+      await db.collection('convites').doc(codigoAntigo).delete().catch(() => {});
+    }
+
+    atualizarCodigoNaTela(novoCodigo);
+    showToast(`Novo código gerado: ${novoCodigo}`);
+  } catch (err) {
+    console.error(err);
+    showToast("Erro ao gerar novo código.", "error");
+  }
+}
+
 async function criarNovoWorkspace() {
   if (!navigator.onLine) {
     mostrarSetupMsg("Conecte-se à internet para criar um novo grupo.", "erro");
@@ -742,17 +914,10 @@ async function criarNovoWorkspace() {
 
   try {
     mostrarSetupMsg("A gerar novo grupo...", "info");
-    let novoCodigo = '';
-    let codigoExiste = true;
-    let tentativas = 0;
-
-    while (codigoExiste && tentativas < 10) {
-      novoCodigo = Math.floor(1000 + Math.random() * 9000).toString();
-      const checkQuery = await db.collection('workspaces').where('code', '==', novoCodigo).get();
-      if (checkQuery.empty) {
-        codigoExiste = false;
-      }
-      tentativas++;
+    const novoCodigo = await gerarCodigoConviteUnico();
+    if (!novoCodigo) {
+      mostrarSetupMsg("Não foi possível gerar o código. Tente novamente.", "erro");
+      return;
     }
 
     const workspaceId = 'ws_' + currentUser.id;
@@ -760,6 +925,7 @@ async function criarNovoWorkspace() {
 
     await db.collection('workspaces').doc(workspaceId).set({
       code: novoCodigo,
+      criadoPor: currentUser.id,
       metasPorMes: { [activeMonth]: metasPadrao },
       cartoes: [],
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -771,6 +937,15 @@ async function criarNovoWorkspace() {
       email: currentUser.email,
       status: 'approved'
     }, { merge: true });
+
+    // O convite é criado depois do doc do utilizador, porque a
+    // regra do Firestore só deixa criar convite quem já é membro.
+    await db.collection('convites').doc(novoCodigo).set({
+      workspaceId: workspaceId,
+      criadoPor: currentUser.id,
+      criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+      ativo: true
+    });
 
     currentWorkspace.id = workspaceId;
     currentWorkspace.code = novoCodigo;
@@ -798,53 +973,225 @@ async function entrarGrupoExistente() {
     return;
   }
 
-  const codigoInput = document.getElementById('inputWorkspaceCode').value.trim();
-  if (!codigoInput || codigoInput.length < 4) {
-    mostrarSetupMsg("Digite um código válido de 4 dígitos.", "erro");
+  const codigoInput = document.getElementById('inputWorkspaceCode').value.trim().toUpperCase();
+  if (!codigoInput || codigoInput.length !== 6) {
+    mostrarSetupMsg("Digite o código de convite com 6 letras e números.", "erro");
     return;
   }
 
   try {
     mostrarSetupMsg("A procurar grupo...", "info");
-    const wsQuery = await db.collection('workspaces').where('code', '==', codigoInput).get();
+    // Busca direta pelo código, sem listar grupos: quem não
+    // souber o código exato não encontra o grupo.
+    const conviteDoc = await db.collection('convites').doc(codigoInput).get();
 
-    if (wsQuery.empty) {
-      mostrarSetupMsg("Código de grupo não encontrado. Verifique com o seu familiar/sócio.", "erro");
+    if (!conviteDoc.exists || conviteDoc.data().ativo !== true) {
+      mostrarSetupMsg("Código de convite não encontrado. Verifique com o seu familiar/sócio.", "erro");
       return;
     }
 
-    const wsDoc = wsQuery.docs[0];
-    const targetWorkspaceId = wsDoc.id;
-    const wsData = wsDoc.data();
+    const targetWorkspaceId = conviteDoc.data().workspaceId;
 
-    await db.collection('users').doc(currentUser.id).set({
+    // Um pedido por utilizador (o documento tem o uid como ID).
+    // Se já houver um pedido pendente, só passa a acompanhá-lo.
+    const pedidoRef = db.collection('solicitacoes').doc(currentUser.id);
+    const pedidoExistente = await pedidoRef.get();
+    if (pedidoExistente.exists && pedidoExistente.data().status === 'pendente') {
+      if (pedidoExistente.data().workspaceId === targetWorkspaceId) {
+        mostrarSetupMsg("Pedido já enviado. Aguarde a aprovação de quem criou o grupo.", "info");
+        mostrarBotaoCancelarPedido(true);
+        aguardarAprovacao(targetWorkspaceId, codigoInput);
+        return;
+      }
+      await pedidoRef.delete();
+    }
+
+    // Envia o pedido de entrada. Ninguém entra direto com o
+    // código: quem criou o grupo precisa aprovar no popup.
+    await pedidoRef.set({
       workspaceId: targetWorkspaceId,
-      workspaceCode: codigoInput,
+      codigo: codigoInput,
+      userId: currentUser.id,
       email: currentUser.email,
-      status: 'approved'
-    }, { merge: true });
+      status: 'pendente',
+      criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+    });
 
-    currentWorkspace.id = targetWorkspaceId;
-    currentWorkspace.code = codigoInput;
-    currentWorkspace.metasPorMes = wsData.metasPorMes || {};
-    currentWorkspace.cartoes = wsData.cartoes || [];
-
-    localStorage.setItem('nossoBolsoSession', JSON.stringify({
-      uid: currentUser.id,
-      status: 'approved',
-      workspaceId: targetWorkspaceId,
-      workspaceCode: codigoInput,
-      carteiraLivreSaldos: carteiraLivreSaldos
-    }));
-
-    document.getElementById('setupWorkspaceModal').classList.add('hidden');
-    initUserSession();
+    mostrarSetupMsg("Pedido enviado! Quem criou o grupo vai receber um aviso para aprovar a sua entrada.", "info");
+    mostrarBotaoCancelarPedido(true);
+    aguardarAprovacao(targetWorkspaceId, codigoInput);
   } catch (err) {
     console.error("Erro detalhado ao entrar no grupo:", err);
     mostrarSetupMsg("Erro: " + (err.message || "Tente novamente."), "erro");
   }
 }
 
+function mostrarBotaoCancelarPedido(mostrar) {
+  const btn = document.getElementById('btnCancelarPedido');
+  if (btn) btn.classList.toggle('hidden', !mostrar);
+}
+
+async function cancelarSolicitacaoEntrada() {
+  try {
+    if (listenerPedidoEntrada) { listenerPedidoEntrada(); listenerPedidoEntrada = null; }
+    await db.collection('solicitacoes').doc(currentUser.id).delete();
+    mostrarBotaoCancelarPedido(false);
+    mostrarSetupMsg("Pedido cancelado. Pode tentar outro código quando quiser.", "info");
+  } catch (err) {
+    console.error(err);
+    mostrarSetupMsg("Erro ao cancelar o pedido.", "erro");
+  }
+}
+
+// Quando o utilizador volta ao app com um pedido pendente,
+// mostra o aviso de espera e volta a acompanhar o pedido.
+async function verificarPedidoPendenteAoEntrar() {
+  try {
+    const doc = await db.collection('solicitacoes').doc(currentUser.id).get();
+    if (!doc.exists) return;
+    // Se o pedido já foi aprovado enquanto o app estava fechado,
+    // aguardarAprovacao completa a entrada logo que o ouvir.
+    if (doc.data().status === 'pendente' || doc.data().status === 'aprovado') {
+      mostrarSetupMsg("Pedido enviado! Quem criou o grupo vai receber um aviso para aprovar a sua entrada.", "info");
+      mostrarBotaoCancelarPedido(true);
+      aguardarAprovacao(doc.data().workspaceId, doc.data().codigo);
+    } else if (doc.data().status === 'recusado') {
+      await db.collection('solicitacoes').doc(currentUser.id).delete().catch(() => {});
+      mostrarSetupMsg("O pedido de entrada foi recusado. Fale com quem criou o grupo.", "erro");
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+let listenerPedidoEntrada = null;
+
+// Acompanha o próprio pedido de entrada em tempo real. Quando
+// quem criou o grupo aprova, é o próprio aparelho de quem pediu
+// que entra no grupo (cada um só pode editar o seu próprio doc
+// em `users`, por isso a aprovação não escreve no doc de outro).
+function aguardarAprovacao(workspaceId, codigo) {
+  if (listenerPedidoEntrada) listenerPedidoEntrada();
+  listenerPedidoEntrada = db.collection('solicitacoes').doc(currentUser.id)
+    .onSnapshot(async (doc) => {
+      if (!doc.exists) return;
+      const dados = doc.data();
+      if (dados.status === 'aprovado') {
+        if (listenerPedidoEntrada) { listenerPedidoEntrada(); listenerPedidoEntrada = null; }
+        await db.collection('users').doc(currentUser.id).set({
+          workspaceId: workspaceId,
+          workspaceCode: codigo,
+          email: currentUser.email,
+          status: 'approved'
+        }, { merge: true });
+        await db.collection('solicitacoes').doc(currentUser.id).delete().catch(() => {});
+
+        currentWorkspace.id = workspaceId;
+        currentWorkspace.code = codigo;
+
+        localStorage.setItem('nossoBolsoSession', JSON.stringify({
+          uid: currentUser.id,
+          status: 'approved',
+          workspaceId: workspaceId,
+          workspaceCode: codigo,
+          carteiraLivreSaldos: carteiraLivreSaldos
+        }));
+
+        mostrarBotaoCancelarPedido(false);
+        document.getElementById('setupWorkspaceModal').classList.add('hidden');
+        showToast("Entrada aprovada! Bem-vindo ao grupo.");
+        initUserSession();
+      } else if (dados.status === 'recusado') {
+        if (listenerPedidoEntrada) { listenerPedidoEntrada(); listenerPedidoEntrada = null; }
+        await db.collection('solicitacoes').doc(currentUser.id).delete().catch(() => {});
+        mostrarBotaoCancelarPedido(false);
+        mostrarSetupMsg("O pedido de entrada foi recusado. Fale com quem criou o grupo.", "erro");
+      }
+    }, (err) => console.error('Erro a acompanhar pedido de entrada:', err));
+}
+
+// ==========================================
+// APROVAÇÃO DE PEDIDOS DE ENTRADA (popup)
+// ==========================================
+// O popup só aparece para quem criou o grupo. Se quem criou já
+// saiu do grupo, aparece para quem está há mais tempo no grupo.
+let listenerSolicitacoes = null;
+let solicitacaoAtualId = null;
+
+async function souAprovadorDoGrupo() {
+  const wsId = currentWorkspace.id;
+  let criadoPor = wsId.startsWith('ws_') ? wsId.slice(3) : null;
+  try {
+    const wsDoc = await db.collection('workspaces').doc(wsId).get();
+    if (wsDoc.exists && wsDoc.data().criadoPor) criadoPor = wsDoc.data().criadoPor;
+  } catch (err) {
+    console.error(err);
+  }
+  if (criadoPor && criadoPor === currentUser.id) return true;
+
+  // Quem criou saiu do grupo: aprova quem está há mais tempo.
+  try {
+    const membros = await db.collection('users').where('workspaceId', '==', wsId).get();
+    let maisAntigoId = null;
+    let menorData = Infinity;
+    membros.forEach(d => {
+      const data = d.data().createdAt;
+      const ts = (data && data.toMillis) ? data.toMillis() : 0;
+      if (ts < menorData) { menorData = ts; maisAntigoId = d.id; }
+    });
+    return maisAntigoId === currentUser.id;
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
+}
+
+function verificarSolicitacoesPendentes() {
+  if (!navigator.onLine || !currentWorkspace.id) return;
+  if (listenerSolicitacoes) return;
+  listenerSolicitacoes = db.collection('solicitacoes')
+    .where('workspaceId', '==', currentWorkspace.id)
+    .where('status', '==', 'pendente')
+    .onSnapshot(async (snap) => {
+      if (snap.empty) { fecharSolicitacaoModal(); return; }
+      const souAprovador = await souAprovadorDoGrupo();
+      if (!souAprovador) return;
+      const doc = snap.docs[0];
+      solicitacaoAtualId = doc.id;
+      document.getElementById('solicitacaoEmail').innerText = doc.data().email || 'alguém';
+      document.getElementById('solicitacaoModal').classList.remove('hidden');
+    }, (err) => console.error('Erro a acompanhar pedidos de entrada:', err));
+}
+
+function fecharSolicitacaoModal() {
+  solicitacaoAtualId = null;
+  const modal = document.getElementById('solicitacaoModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function aprovarSolicitacao() {
+  if (!solicitacaoAtualId) return;
+  try {
+    await db.collection('solicitacoes').doc(solicitacaoAtualId).update({ status: 'aprovado' });
+    fecharSolicitacaoModal();
+    showToast("Entrada aprovada!");
+  } catch (err) {
+    console.error(err);
+    showToast("Erro ao aprovar. Tente novamente.", "error");
+  }
+}
+
+async function recusarSolicitacao() {
+  if (!solicitacaoAtualId) return;
+  try {
+    await db.collection('solicitacoes').doc(solicitacaoAtualId).update({ status: 'recusado' });
+    fecharSolicitacaoModal();
+    showToast("Pedido recusado.", "info");
+  } catch (err) {
+    console.error(err);
+    showToast("Erro ao recusar. Tente novamente.", "error");
+  }
+}
 function mostrarSetupMsg(texto, tipo) {
   const div = document.getElementById('setupMsg');
   div.className = `text-xs font-semibold text-center p-2 rounded-xl block mt-2 ${
@@ -873,6 +1220,9 @@ function initUserSession() {
 
   document.getElementById('headerUserName').innerText = currentUser.name;
   document.getElementById('profileWorkspaceCodeDisplay').innerText = currentWorkspace.code;
+
+  // Passa a avisar (popup) quando alguém pedir para entrar no grupo.
+  verificarSolicitacoesPendentes();
 
   renderSubCatCheckboxes();
   atualizarOpcoesPagamentoFiltro();
