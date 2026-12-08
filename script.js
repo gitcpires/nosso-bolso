@@ -1976,8 +1976,8 @@ function renderAll() {
     const corPerc = estourada ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
 
     return `
-      <div onclick="filtrarPorCategoria('${titulo}')" class="bg-slate-50 dark:bg-slate-800 p-1.5 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
-        <div class="flex items-center gap-1.5 mb-1">
+      <div onclick="filtrarPorCategoria('${titulo}')" class="bg-slate-50 dark:bg-slate-800 p-2 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
+        <div class="flex items-center gap-1.5 mb-1.5">
           <div class="w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${corBgIcon} ${corTextoIcon}">
             <i class="fa-solid ${icone}"></i>
           </div>
@@ -1990,7 +1990,7 @@ function renderAll() {
           <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
           ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
-        <div class="flex items-center gap-1.5 mt-1.5">
+        <div class="flex items-center gap-1.5 mt-2">
           <div class="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
             <div class="h-full rounded-full transition-all duration-300" style="width: ${barraPreenchida}%; background-color: ${corBarraFinal};"></div>
           </div>
@@ -3147,7 +3147,11 @@ if (containerSwipe) {
 
 function resetarAbaAtual(elAba) {
   if(elAba) {
-    elAba.style.transform = 'translateX(0px)';
+    // Limpa o transform em vez de deixar translateX(0px): um
+    // transform qualquer na aba faz os painéis fixos (ex.: o
+    // filtro) se posicionarem em relação à aba e não à tela,
+    // e o painel abria fora da vista.
+    elAba.style.transform = '';
     elAba.style.opacity = '1';
   }
 }
@@ -3159,7 +3163,7 @@ function mudarAbaComFade(novoIndex) {
   if(elAbaAtual) {
      elAbaAtual.style.opacity = '0';
      setTimeout(() => {
-        elAbaAtual.style.transform = 'translateX(0px)';
+        elAbaAtual.style.transform = '';
         elAbaAtual.style.opacity = '1';
         switchTab(ordemAbas[novoIndex]);
      }, 150);
