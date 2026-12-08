@@ -1954,7 +1954,7 @@ function renderAll() {
         </div>
         <div>
           <div class="text-[12px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
-          <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
+          <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${pctMeta}% • ${txtMeta}</div>
           ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
         <div class="flex items-center gap-1.5 mt-2">
