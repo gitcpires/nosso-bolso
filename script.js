@@ -1956,7 +1956,7 @@ function renderAll() {
           </div>
           <span class="text-[10px] font-bold text-slate-700 dark:text-slate-200">${titulo}</span>
           ${estourada ? '<i class="fa-solid fa-triangle-exclamation text-rose-500 text-[10px]"></i>' : ''}
-          <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${pctMeta.toFixed(2)}%</span>
+          <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${Number(pctMeta.toFixed(2))}%</span>
         </div>
         <div>
           <div class="text-[12px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
