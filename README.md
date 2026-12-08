@@ -7,7 +7,7 @@ App web de controle de gastos para casal, feito para usar no celular.
 - Login com e-mail e senha (Firebase Authentication)
 - Grupo compartilhado: duas pessoas veem e lançam no mesmo controle
 - Lançamentos de entrada e saída, com categoria, subcategoria, forma de pagamento, parcelas e recorrência
-- Metas mensais por categoria: fixos, gerais, lazer e investimentos
+- Metas mensais por categoria: fixos, gerais, lazer e investimentos, com aviso quando uma meta estoura (faixa vermelha no painel, cartão da categoria em vermelho e aviso ao guardar/confirmar o lançamento)
 - Cartões de crédito com dia de fechamento da fatura
 - Importar gastos fixos do mês anterior
 - Carteira livre e controle interno de alimentação
