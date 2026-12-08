@@ -1,11 +1,1 @@
-{
-  "background_color": "#ffffff",
-  "dir": "ltr",
-  "display": "standalone",
-  "name": "gitcpires.github",
-  "orientation": "any",
-  "scope": "/",
-  "short_name": "gitcpires.github",
-  "start_url": "/https://gitcpires.github.io/nosso-bolso/index.html",
-  "theme_color": "#ffffff"
-}
+{"background_color":"#0f172a","dir":"ltr","display":"standalone","icons":[{"purpose":"any","sizes":"512x512","src":"icone-app.png","type":"image/png"}],"name":"Nosso Bolso","orientation":"any","scope":"./","short_name":"Nosso Bolso","start_url":"./index.html","theme_color":"#0f172a"}

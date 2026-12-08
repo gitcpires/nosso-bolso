@@ -1,0 +1,129 @@
+rules_version = '2';
+
+// Nosso Bolso — regras do Firestore.
+//
+// COMO APLICAR: Firebase Console > Firestore Database > Regras,
+// cole este arquivo inteiro, clique em Publicar e teste com as duas
+// contas (a sua e a da sua esposa) antes de considerar pronto.
+// Estas regras NAO sao aplicadas so por estarem no GitHub.
+//
+// O QUE MUDA EM RELACAO AS REGRAS ANTERIORES:
+// Antes: qualquer utilizador autenticado podia ler e escrever em
+// TODOS os documentos (match /{document=**} allow read, write).
+// Ou seja, qualquer conta criada no app podia ler os lancamentos,
+// metas e cartoes de qualquer outro grupo.
+// Agora: cada colecao so permite o que o dono / membro do grupo
+// precisa, e nada mais.
+//
+// LIMITACAO CONHECIDA (entrada no grupo por codigo):
+// Para entrar num grupo, o app procura um workspace pelo codigo.
+// As regras do Firestore nao conseguem distinguir "procurar pelo
+// codigo que eu sei" de "listar todos os workspaces". Por isso a
+// listagem de workspaces continua aberta a utilizadores autenticados.
+// O que fica protegido mesmo com isso: transacoes, carteira livre
+// e dados de utilizadores de outros grupos — esses exigem ser
+// membro do grupo. O codigo de 4 digitos continua a ser o ponto
+// fraco: quem adivinhar o codigo ainda consegue entrar no grupo.
+// O proximo passo de seguranca e trocar esse codigo por um convite
+// com aprovacao de um membro, ou por um codigo bem mais longo.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/ADMIN_UID/$(request.auth.uid));
+    }
+
+    // Workspace do utilizador que esta a pedir, lido do seu doc em users.
+    // Devolve null se ele ainda nao tiver doc / grupo.
+    function myWorkspaceId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.workspaceId;
+    }
+
+    function isMemberOf(wsId) {
+      return isSignedIn()
+        && wsId != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && myWorkspaceId() == wsId;
+    }
+
+    // 1. ADMIN_UID: so o proprio utilizador pode ler o seu doc
+    // (o app so verifica o seu proprio uid). Ninguem escreve aqui
+    // pelo app; novos admins so no Console do Firebase.
+    match /ADMIN_UID/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // 2. users: cada um cria e edita o seu proprio doc.
+    // Ler outros utilizadores so se forem do mesmo grupo (lista de
+    // membros) ou se for admin (painel admin lista todos).
+    match /users/{userId} {
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow get: if isSignedIn()
+        && (request.auth.uid == userId
+          || isAdmin()
+          || (resource.data.workspaceId != null
+            && isMemberOf(resource.data.workspaceId)));
+      allow list: if isAdmin()
+        || (isSignedIn()
+          && resource.data.workspaceId != null
+          && isMemberOf(resource.data.workspaceId));
+      allow update: if isSignedIn()
+        && (request.auth.uid == userId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // 3. workspaces: ler o proprio grupo, criar o seu proprio grupo
+    // (id ws_<uid>), editar/apagar so sendo membro.
+    // Ver a limitacao no topo sobre a listagem por codigo.
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn()
+        && (isMemberOf(workspaceId) || isAdmin());
+      allow list: if isSignedIn();
+      allow create: if isSignedIn()
+        && workspaceId == 'ws_' + request.auth.uid;
+      allow update, delete: if isMemberOf(workspaceId) || isAdmin();
+    }
+
+    // 4. transacoes: so membros do grupo dono do lancamento.
+    // Criar exige workspaceId do proprio grupo; editar/apagar
+    // exige que o lancamento ja seja do proprio grupo e que o
+    // workspaceId nao mude na edicao.
+    match /transacoes/{txId} {
+      allow get: if isMemberOf(resource.data.workspaceId);
+      allow list: if isMemberOf(resource.data.workspaceId);
+      allow create: if isSignedIn()
+        && request.resource.data.workspaceId is string
+        && isMemberOf(request.resource.data.workspaceId);
+      allow update: if isMemberOf(resource.data.workspaceId)
+        && request.resource.data.workspaceId == resource.data.workspaceId;
+      allow delete: if isMemberOf(resource.data.workspaceId);
+    }
+
+    // 5. carteira_livre: privada, so o dono. Nem o outro membro
+    // do grupo pode ler ou apagar os gastos livres de cada um.
+    match /carteira_livre/{docId} {
+      allow get, list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // 6. Tudo o resto: negado por padrao. Se uma colecao nova
+    // aparecer no app, ela fica bloqueada ate ter regra propria.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

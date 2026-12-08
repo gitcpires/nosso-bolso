@@ -5,6 +5,7 @@ const ASSETS_TO_CACHE = [
   './index.html',
   './painel.html',
   './script.js',
+  './firebase-config.js',
   './manifest.json',
   './icone-app.png',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
