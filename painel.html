@@ -292,25 +292,14 @@
        <div class="flex gap-2">
         <input type="text" id="searchExpense" oninput="renderTransactionsList()" placeholder="Pesquisar lançamento..." class="w-full bg-white dark:bg-slate-800 border-none dark:text-white rounded-[1.5rem] px-5 py-3 text-sm font-bold focus:outline-none shadow-sm" />
       </div>
-      <div class="space-y-2">
-        <div class="flex flex-wrap gap-1.5">
-          <button type="button" onclick="toggleFiltroChip('categoria', 'Gastos Fixos', this)" data-filtro-grupo="categoria" data-filtro-valor="Gastos Fixos" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Fixos</button>
-          <button type="button" onclick="toggleFiltroChip('categoria', 'Gastos Gerais', this)" data-filtro-grupo="categoria" data-filtro-valor="Gastos Gerais" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Gerais</button>
-          <button type="button" onclick="toggleFiltroChip('categoria', 'Lazer', this)" data-filtro-grupo="categoria" data-filtro-valor="Lazer" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Lazer</button>
-          <button type="button" onclick="toggleFiltroChip('categoria', 'Investimentos', this)" data-filtro-grupo="categoria" data-filtro-valor="Investimentos" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Invest.</button>
-        </div>
-        <div class="flex flex-wrap gap-1.5 items-center">
-          <button type="button" onclick="toggleFiltroChip('tipo', 'INCOME', this)" data-filtro-grupo="tipo" data-filtro-valor="INCOME" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⬆️ Entradas</button>
-          <button type="button" onclick="toggleFiltroChip('tipo', 'EXPENSE', this)" data-filtro-grupo="tipo" data-filtro-valor="EXPENSE" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⬇️ Saídas</button>
-          <button type="button" onclick="toggleFiltroChip('status', 'pending', this)" data-filtro-grupo="status" data-filtro-valor="pending" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⏳ Pendentes</button>
-          <button type="button" onclick="toggleFiltroChip('status', 'confirmed', this)" data-filtro-grupo="status" data-filtro-valor="confirmed" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">✓ Registados</button>
-          <button onclick="toggleFiltroAvancado()" class="bg-white dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm flex items-center justify-center gap-1">
-            <i class="fa-solid fa-filter text-emerald-600"></i> Mais
-          </button>
-          <button onclick="limparFiltros()" class="bg-white dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm flex items-center justify-center gap-1">
-            <i class="fa-solid fa-xmark text-rose-500"></i> Limpar
-          </button>
-        </div>
+      <div class="flex gap-2">
+        <button onclick="toggleFiltroAvancado()" class="flex-1 bg-white dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 rounded-[1rem] px-3 py-2.5 text-xs font-bold shadow-sm flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-filter text-emerald-600"></i> Filtros
+          <span id="filtroAtivoCount" class="hidden bg-emerald-600 text-white text-[10px] font-black rounded-full px-1.5 py-0.5">0</span>
+        </button>
+        <button onclick="limparFiltros()" class="bg-white dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 rounded-[1rem] px-3 py-2.5 text-xs font-bold shadow-sm flex items-center justify-center gap-1">
+          <i class="fa-solid fa-xmark text-rose-500"></i> Limpar
+        </button>
       </div>
 
       <div id="btnConfirmAllContainer" class="hidden">
@@ -319,16 +308,37 @@
         </button>
       </div>
 
-      <div id="containerFiltroAvancado" class="space-y-3 bg-white dark:bg-slate-800 p-4 rounded-[1.5rem] hidden shadow-sm">
-        <div class="space-y-3">
-          <div>
-            <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Membro</span>
-            <div id="filterMemberChips" class="flex flex-wrap gap-1.5"></div>
+      <div id="containerFiltroAvancado" class="space-y-4 bg-white dark:bg-slate-800 p-4 rounded-[1.5rem] hidden shadow-sm">
+        <div>
+          <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Categoria</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="toggleFiltroChip('categoria', 'Gastos Fixos', this)" data-filtro-grupo="categoria" data-filtro-valor="Gastos Fixos" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Fixos</button>
+            <button type="button" onclick="toggleFiltroChip('categoria', 'Gastos Gerais', this)" data-filtro-grupo="categoria" data-filtro-valor="Gastos Gerais" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Gerais</button>
+            <button type="button" onclick="toggleFiltroChip('categoria', 'Lazer', this)" data-filtro-grupo="categoria" data-filtro-valor="Lazer" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Lazer</button>
+            <button type="button" onclick="toggleFiltroChip('categoria', 'Investimentos', this)" data-filtro-grupo="categoria" data-filtro-valor="Investimentos" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">🏷️ Invest.</button>
           </div>
-          <div>
-            <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Pagamento / Cartão</span>
-            <div id="filterPaymentChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Tipo</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="toggleFiltroChip('tipo', 'INCOME', this)" data-filtro-grupo="tipo" data-filtro-valor="INCOME" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⬆️ Entradas</button>
+            <button type="button" onclick="toggleFiltroChip('tipo', 'EXPENSE', this)" data-filtro-grupo="tipo" data-filtro-valor="EXPENSE" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⬇️ Saídas</button>
           </div>
+        </div>
+        <div>
+          <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Status</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="toggleFiltroChip('status', 'pending', this)" data-filtro-grupo="status" data-filtro-valor="pending" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">⏳ Pendentes</button>
+            <button type="button" onclick="toggleFiltroChip('status', 'confirmed', this)" data-filtro-grupo="status" data-filtro-valor="confirmed" class="filtro-chip bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">✓ Registados</button>
+          </div>
+        </div>
+        <div>
+          <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Membro</span>
+          <div id="filterMemberChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Pagamento / Cartão</span>
+          <div id="filterPaymentChips" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div>
           <span class="text-[10px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">Subcategorias</span>
