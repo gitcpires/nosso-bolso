@@ -502,6 +502,65 @@ function renderTransactionsList() {
     if (filterTotalBox) filterTotalBox.classList.add('hidden');
   }
 
+  // Saldo até a meta: quando o extrato está filtrado por uma
+  // única categoria com meta (ex.: clicou no cartão da categoria),
+  // mostra quanto ainda falta para a meta do mês. Usa a mesma
+  // conta do cartão: meta = entradas confirmadas x % da meta,
+  // gasto = lançamentos confirmados da categoria no mês.
+  const saldoMetaBox = document.getElementById('saldoMetaBox');
+  const saldoMetaLabel = document.getElementById('saldoMetaLabel');
+  const saldoMetaValue = document.getElementById('saldoMetaValue');
+  const esconderSaldoMeta = () => {
+    if (!saldoMetaBox) return;
+    saldoMetaBox.classList.add('hidden');
+    saldoMetaBox.classList.remove('flex');
+  };
+  if (!saldoMetaBox || !saldoMetaLabel || !saldoMetaValue) {
+    esconderSaldoMeta();
+  } else if (filtrosSelecionados.categoria.size === 1) {
+    const categoriaUnica = Array.from(filtrosSelecionados.categoria)[0];
+    const metas = getMetasAtuais();
+    const pctPorCategoria = { 'Gastos Fixos': metas.fixos, 'Gastos Gerais': metas.gerais, 'Lazer': metas.lazer, 'Investimentos': metas.invest };
+    const pctMeta = pctPorCategoria[categoriaUnica];
+    if (pctMeta === undefined) {
+      esconderSaldoMeta();
+    } else {
+      const confirmadasMes = transacoesDoMesAtivo.filter(t => t.confirmado === true);
+      const income = confirmadasMes.filter(t => t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra').reduce((s, t) => s + t.amount, 0);
+      const metaEmReais = income * (pctMeta / 100);
+      const gasto = confirmadasMes.filter(t => t.cat === categoriaUnica).reduce((s, t) => s + t.amount, 0);
+      // Compara em centavos, igual ao cartão: só passa da meta
+      // quando ultrapassa de verdade, nem que seja 1 centavo.
+      const restante = Math.round((metaEmReais - gasto) * 100) / 100;
+      if (income <= 0 || metaEmReais <= 0) {
+        esconderSaldoMeta();
+      } else if (restante > 0) {
+        saldoMetaLabel.innerText = 'Ainda falta para a meta:';
+        saldoMetaLabel.className = 'text-xs font-extrabold text-emerald-900 dark:text-emerald-300 uppercase';
+        saldoMetaValue.innerText = showBigBalance ? `R$ ${restante.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '•••••';
+        saldoMetaValue.className = 'text-sm font-black text-emerald-700 dark:text-emerald-400';
+        saldoMetaBox.classList.remove('hidden');
+        saldoMetaBox.classList.add('flex');
+      } else if (restante === 0) {
+        saldoMetaLabel.innerText = 'Meta atingida neste mês';
+        saldoMetaLabel.className = 'text-xs font-extrabold text-emerald-900 dark:text-emerald-300 uppercase';
+        saldoMetaValue.innerText = showBigBalance ? 'R$ 0,00' : '•••••';
+        saldoMetaValue.className = 'text-sm font-black text-emerald-700 dark:text-emerald-400';
+        saldoMetaBox.classList.remove('hidden');
+        saldoMetaBox.classList.add('flex');
+      } else {
+        saldoMetaLabel.innerText = 'Passou da meta:';
+        saldoMetaLabel.className = 'text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase';
+        saldoMetaValue.innerText = showBigBalance ? `R$ ${(-restante).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '•••••';
+        saldoMetaValue.className = 'text-sm font-black text-rose-600 dark:text-rose-400';
+        saldoMetaBox.classList.remove('hidden');
+        saldoMetaBox.classList.add('flex');
+      }
+    }
+  } else {
+    esconderSaldoMeta();
+  }
+
   if (filtered.length === 0) {
     container.innerHTML = `<div class="p-6 text-center text-sm font-bold text-slate-400 bg-white dark:bg-slate-900 rounded-[1.5rem] shadow-sm">Nenhuma movimentação encontrada neste filtro.</div>`;
     return;
