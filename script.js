@@ -1,16 +1,5 @@
-const firebaseConfig = {
-  apiKey: "AIzaSyDMR6Aq9KoDGPkZLZueBgIo7AhNx5Gj08Q",
-  authDomain: "nosso-bolso-c8d29.firebaseapp.com",
-  projectId: "nosso-bolso-c8d29",
-  storageBucket: "nosso-bolso-c8d29.firebasestorage.app",
-  messagingSenderId: "812166717623",
-  appId: "1:812166717623:web:ba3a4c0db18484be47ad32"
-};
-
-if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
-
+// Firebase: configuracao, auth e db vivem em firebase-config.js,
+// carregado antes deste arquivo. Nao duplique a config aqui.
 // ==========================================
 // PERSISTÊNCIA OFFLINE E STATUS DE CONEXÃO
 // ==========================================
@@ -716,11 +705,10 @@ async function deixarGrupo() {
 
     if (resp !== 'confirm') return;
 
-    await db.collection('users').doc(uidAtual).update({
-      workspaceId: firebase.firestore.FieldValue.delete(),
-      workspaceCode: firebase.firestore.FieldValue.delete()
-    });
-
+    // Ordem importa com as regras do Firestore (firestore.rules):
+    // apagar os dados do grupo ANTES de remover o proprio workspaceId.
+    // Se remover primeiro, o utilizador deixa de ser membro e as
+    // regras passam a negar a eliminacao das transacoes e do grupo.
     if (éOUltimo) {
       const batch = db.batch();
       const txsQuery = await db.collection('transacoes').where('workspaceId', '==', wsIdAtual).get();
@@ -731,6 +719,11 @@ async function deixarGrupo() {
 
       await batch.commit();
     }
+
+    await db.collection('users').doc(uidAtual).update({
+      workspaceId: firebase.firestore.FieldValue.delete(),
+      workspaceCode: firebase.firestore.FieldValue.delete()
+    });
 
     localStorage.removeItem('nossoBolsoSession');
     showToast("Você saiu do grupo.");
