@@ -22,7 +22,15 @@ App web de controle de gastos para casal, feito para usar no celular.
 - `index.html`: login e criação de conta
 - `painel.html`: painel principal (resumo, extrato, investimentos e gráficos)
 - `admin.html`: área administrativa
-- `script.js`: lógica do painel
+- Lógica do painel, dividida por assunto (carregados nesta ordem no `painel.html`):
+  - `core.js`: ligação ao Firebase, dados partilhados e ligação à internet
+  - `ui.js`: avisos, janelas de confirmação, dicas e perfil/configurações
+  - `grupo.js`: cartões, metas, código de convite, entrada no grupo e início de sessão
+  - `transacoes.js`: criar, editar, parcelas, recorrência e importar lançamentos
+  - `painel.js`: resumo, metas, gráficos, extrato, filtros e investimentos
+  - `carteira.js`: carteira livre
+  - `detalhes.js`: detalhes da categoria e anotações dentro de cada gasto
+  - `navegacao.js`: trocar de aba e deslizar o dedo para mudar de aba
 - `style.css`: estilos complementares
 - `manifest.json` e `sw.js`: PWA e cache offline
 - `icone-app.png`: ícone do app
