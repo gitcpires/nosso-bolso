@@ -464,24 +464,32 @@ async function removerCartaoGrupo(index) {
 }
 
 function atualizarOpcoesPagamentoFiltro() {
-  const selectFiltro = document.getElementById('filterPaymentMethod');
-  if (!selectFiltro) return;
+  const container = document.getElementById('filterPaymentChips');
+  if (!container) return;
 
-  const valorAtual = selectFiltro.value;
-  let html = `
-    <option value="">Todos</option>
-    <option value="PIX">⚡ PIX</option>
-    <option value="Ticket Alimentação">🎫 Ticket Alimentação</option>
-    <option value="Cartão de Crédito">💳 Cartão (Geral)</option>
-  `;
+  const opcoes = [
+    { valor: 'PIX', rotulo: '⚡ PIX' },
+    { valor: 'Ticket Alimentação', rotulo: '🎫 Ticket Alimentação' },
+    { valor: 'Cartão de Crédito', rotulo: '💳 Cartão (Geral)' },
+  ];
 
   (currentWorkspace.cartoes || []).forEach(c => {
-    html += `<option value="Cartão: ${c.nome}">💳 ${c.nome}</option>`;
+    opcoes.push({ valor: `Cartão: ${c.nome}`, rotulo: `💳 ${c.nome}` });
   });
 
-  html += `<option value="Outros">🔄 Outros</option>`;
-  selectFiltro.innerHTML = html;
-  selectFiltro.value = valorAtual;
+  opcoes.push({ valor: 'Outros', rotulo: '🔄 Outros' });
+
+  // Descarta seleções de cartões que já não existem.
+  filtrosSelecionados.pagamento.forEach(v => {
+    if (!opcoes.some(o => o.valor === v)) filtrosSelecionados.pagamento.delete(v);
+  });
+
+  container.innerHTML = opcoes.map(o => {
+    const valorAttr = o.valor.replace(/"/g, '&quot;');
+    const valorJs = o.valor.replace(/'/g, "\\'");
+    return `<button type="button" onclick="toggleFiltroChip('pagamento', '${valorJs}', this)" data-filtro-grupo="pagamento" data-filtro-valor="${valorAttr}" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">${o.rotulo}</button>`;
+  }).join('');
+  atualizarVisualChips();
 }
 
 // ==========================================
@@ -1287,14 +1295,14 @@ function ouvinteWorkspaceWorkspace() {
 
 async function carregarMembrosDoGrupo() {
   const containerMembros = document.getElementById('workspaceMembersList');
-  const selectFiltroMembro = document.getElementById('filterMember');
+  const containerChipsMembro = document.getElementById('filterMemberChips');
   if (!containerMembros || !currentWorkspace.id) return;
 
   try {
     const membrosSnapshot = await db.collection('users').where('workspaceId', '==', currentWorkspace.id).get();
     containerMembros.innerHTML = '';
-    if (selectFiltroMembro) {
-      selectFiltroMembro.innerHTML = `<option value="">Todos</option>`;
+    if (containerChipsMembro) {
+      containerChipsMembro.innerHTML = '';
     }
 
     if (membrosSnapshot.empty) {
@@ -1315,10 +1323,18 @@ async function carregarMembrosDoGrupo() {
         </div>
       `;
 
-      if (selectFiltroMembro) {
-        selectFiltroMembro.innerHTML += `<option value="${emailMembro}">${nomeMembro}</option>`;
+      if (containerChipsMembro) {
+        containerChipsMembro.innerHTML += `<button type="button" onclick="toggleFiltroChip('membro', '${emailMembro}', this)" data-filtro-grupo="membro" data-filtro-valor="${emailMembro}" class="filtro-chip bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm transition active:scale-95">👤 ${nomeMembro}${ehVoce}</button>`;
       }
     });
+
+    // Descarta seleções de membros que já não estão no grupo.
+    const emailsAtuais = [];
+    membrosSnapshot.forEach(doc => { if (doc.data().email) emailsAtuais.push(doc.data().email); });
+    filtrosSelecionados.membro.forEach(email => {
+      if (!emailsAtuais.includes(email)) filtrosSelecionados.membro.delete(email);
+    });
+    atualizarVisualChips();
   } catch (err) {
     console.log("Erro carregar membros", err);
   }
@@ -1949,7 +1965,7 @@ function renderAll() {
     const corPerc = estourada ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
 
     return `
-      <div onclick="abrirDetalhesCategoria('${titulo}', ${metaEmReais})" class="bg-slate-50 dark:bg-slate-800 p-2 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
+      <div onclick="filtrarPorCategoria('${titulo}')" class="bg-slate-50 dark:bg-slate-800 p-2 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
         <div class="flex items-center gap-1.5 mb-1.5">
           <div class="w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${corBgIcon} ${corTextoIcon}">
             <i class="fa-solid ${icone}"></i>
@@ -1959,7 +1975,7 @@ function renderAll() {
           <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${Number(pctMeta.toFixed(2))}%</span>
         </div>
         <div>
-          <div class="text-[12px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
+          <div class="text-[17px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
           <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
           ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
@@ -2239,6 +2255,66 @@ function renderSubCategoryChart(currentTx) {
 // EXTRATO E INVESTIMENTOS
 // ==========================================
 
+// Filtros do extrato: cada grupo guarda os valores escolhidos
+// (grupo vazio = sem filtro nesse grupo). Todos os grupos
+// permitem escolher mais de um valor ao mesmo tempo.
+const filtrosSelecionados = {
+  categoria: new Set(),  // 'Gastos Fixos' | 'Gastos Gerais' | 'Lazer' | 'Investimentos'
+  tipo: new Set(),       // 'INCOME' (entradas) | 'EXPENSE' (saídas)
+  status: new Set(),     // 'pending' | 'confirmed'
+  membro: new Set(),     // e-mails dos membros
+  pagamento: new Set()   // 'PIX', 'Cartão: Nome', 'Cartão de Crédito', 'Outros', ...
+};
+
+function pintarChip(el, ativo) {
+  el.classList.toggle('bg-emerald-600', ativo);
+  el.classList.toggle('dark:bg-emerald-600', ativo);
+  el.classList.toggle('text-white', ativo);
+  el.classList.toggle('dark:text-white', ativo);
+  el.classList.toggle('bg-white', !ativo);
+  el.classList.toggle('dark:bg-slate-800', !ativo);
+  el.classList.toggle('text-slate-700', !ativo);
+  el.classList.toggle('dark:text-slate-200', !ativo);
+}
+
+function toggleFiltroChip(grupo, valor, el) {
+  const set = filtrosSelecionados[grupo];
+  if (!set) return;
+  if (set.has(valor)) set.delete(valor); else set.add(valor);
+  pintarChip(el, set.has(valor));
+  renderTransactionsList();
+}
+
+// Deixa os botões dos filtros a mostrar o que está escolhido
+// (usado quando o filtro muda sem tocar no botão, ex.: ao
+// clicar num cartão de meta).
+function atualizarVisualChips() {
+  document.querySelectorAll('[data-filtro-grupo]').forEach(el => {
+    const grupo = el.dataset.filtroGrupo;
+    const valor = el.dataset.filtroValor;
+    pintarChip(el, filtrosSelecionados[grupo] ? filtrosSelecionados[grupo].has(valor) : false);
+  });
+}
+
+function limparFiltros() {
+  Object.values(filtrosSelecionados).forEach(s => s.clear());
+  const busca = document.getElementById('searchExpense');
+  if (busca) busca.value = '';
+  document.querySelectorAll('.subcat-filter-checkbox').forEach(cb => { cb.checked = false; });
+  atualizarVisualChips();
+  renderTransactionsList();
+}
+
+// Clicar num cartão de meta abre o extrato já filtrado só com
+// os lançamentos dessa categoria.
+function filtrarPorCategoria(categoria) {
+  limparFiltros();
+  filtrosSelecionados.categoria.add(categoria);
+  atualizarVisualChips();
+  switchTab('extrato');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function renderTransactionsList() {
   const container = document.getElementById('txListContainer');
   if (!container) return;
@@ -2246,49 +2322,48 @@ function renderTransactionsList() {
   const transacoesDoMesAtivo = transactions.filter(t => t.month === activeMonth);
 
   const search = (document.getElementById('searchExpense')?.value || '').toLowerCase();
-  const filtroStatus = document.getElementById('filterStatus')?.value || '';
-  const filtroMembro = document.getElementById('filterMember')?.value || '';
-  const filtroCat = document.getElementById('filterCategory')?.value || '';
-  
+
   const checkboxesSubCat = document.querySelectorAll('.subcat-filter-checkbox');
   const subCatsSelecionadas = Array.from(checkboxesSubCat).filter(cb => cb.checked).map(cb => cb.value);
-  
-  const filtroPaymentMethod = document.getElementById('filterPaymentMethod')?.value || '';
 
   container.innerHTML = '';
-  
+
   const filtered = transacoesDoMesAtivo.filter(t => {
     const descStr = (t.desc || '').toLowerCase();
     const catStr = (t.cat || '').toLowerCase();
     const subCatStr = (t.subCat || '').toLowerCase();
 
     const matchSearch = descStr.includes(search) || catStr.includes(search) || subCatStr.includes(search);
-    
+
+    const ehEntrada = t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra';
+
     let matchStatus = true;
-    if (filtroStatus === 'pending') {
-      matchStatus = t.confirmado !== true;
-    } else if (filtroStatus === 'confirmed') {
-      matchStatus = t.confirmado === true;
+    if (filtrosSelecionados.status.size > 0) {
+      matchStatus = (filtrosSelecionados.status.has('pending') && t.confirmado !== true) ||
+        (filtrosSelecionados.status.has('confirmed') && t.confirmado === true);
     }
 
-    const matchMembro = filtroMembro === '' || (t.confirmado === true && t.userEmail === filtroMembro);
-    const matchCat = filtroCat === '' || t.cat === filtroCat;
+    const matchMembro = filtrosSelecionados.membro.size === 0 || (t.confirmado === true && filtrosSelecionados.membro.has(t.userEmail));
+    const matchCat = filtrosSelecionados.categoria.size === 0 || filtrosSelecionados.categoria.has(t.cat);
     const matchSubCat = subCatsSelecionadas.length === 0 || subCatsSelecionadas.includes(t.subCat);
-    
+    const matchTipo = filtrosSelecionados.tipo.size === 0 ||
+      (filtrosSelecionados.tipo.has('INCOME') && ehEntrada) ||
+      (filtrosSelecionados.tipo.has('EXPENSE') && !ehEntrada);
+
     let matchPayment = true;
-    if (filtroPaymentMethod === 'Cartão de Crédito') {
-      matchPayment = isMetodoCartao(t.paymentMethod || '');
-    } else if (filtroPaymentMethod !== '') {
-      matchPayment = t.paymentMethod === filtroPaymentMethod;
+    if (filtrosSelecionados.pagamento.size > 0) {
+      matchPayment = Array.from(filtrosSelecionados.pagamento).some(v =>
+        v === 'Cartão de Crédito' ? isMetodoCartao(t.paymentMethod || '') : t.paymentMethod === v
+      );
     }
 
-    return matchSearch && matchStatus && matchMembro && matchCat && matchSubCat && matchPayment;
+    return matchSearch && matchStatus && matchMembro && matchCat && matchSubCat && matchPayment && matchTipo;
   });
 
   const btnConfirmAllContainer = document.getElementById('btnConfirmAllContainer');
   const countPendentesBtn = document.getElementById('countPendentesBtn');
   if (btnConfirmAllContainer) {
-    if (filtroStatus === 'pending' && filtered.length > 0) {
+    if (filtrosSelecionados.status.has('pending') && filtered.length > 0) {
       if (countPendentesBtn) countPendentesBtn.innerText = filtered.length;
       btnConfirmAllContainer.classList.remove('hidden');
     } else {
@@ -2307,7 +2382,7 @@ function renderTransactionsList() {
 
   const filterTotalBox = document.getElementById('filterTotalBox');
   const filterTotalValue = document.getElementById('filterTotalValue');
-  const isAlgumFiltroAtivo = search !== '' || filtroStatus !== '' || filtroMembro !== '' || filtroCat !== '' || subCatsSelecionadas.length > 0 || filtroPaymentMethod !== '';
+  const isAlgumFiltroAtivo = search !== '' || Object.values(filtrosSelecionados).some(s => s.size > 0) || subCatsSelecionadas.length > 0;
   
   if (isAlgumFiltroAtivo) {
     const somaFiltro = filtered.reduce((acc, t) => {
