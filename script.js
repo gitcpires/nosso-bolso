@@ -1251,9 +1251,20 @@ function initUserSession() {
 
 function toggleFiltroAvancado() {
   const caixa = document.getElementById('containerFiltroAvancado');
+  const fundo = document.getElementById('filtroBackdrop');
   if (caixa) {
     caixa.classList.toggle('hidden');
   }
+  if (fundo) {
+    fundo.classList.toggle('hidden');
+  }
+}
+
+function fecharFiltroAvancado() {
+  const caixa = document.getElementById('containerFiltroAvancado');
+  const fundo = document.getElementById('filtroBackdrop');
+  if (caixa) caixa.classList.add('hidden');
+  if (fundo) fundo.classList.add('hidden');
 }
 
 const subcategoriasDisponiveis = [
@@ -1965,8 +1976,8 @@ function renderAll() {
     const corPerc = estourada ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
 
     return `
-      <div onclick="filtrarPorCategoria('${titulo}')" class="bg-slate-50 dark:bg-slate-800 p-2 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
-        <div class="flex items-center gap-1.5 mb-1.5">
+      <div onclick="filtrarPorCategoria('${titulo}')" class="bg-slate-50 dark:bg-slate-800 p-1.5 border ${bordaCard} relative cursor-pointer hover:scale-[1.02] active:scale-95 transition-transform flex flex-col justify-between ${extraClass}">
+        <div class="flex items-center gap-1.5 mb-1">
           <div class="w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${corBgIcon} ${corTextoIcon}">
             <i class="fa-solid ${icone}"></i>
           </div>
@@ -1979,7 +1990,7 @@ function renderAll() {
           <div class="text-[8px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 truncate">Meta: ${txtMeta}</div>
           ${txtAviso ? `<div class="text-[8px] font-extrabold ${corAviso} mt-0.5 truncate">${txtAviso}</div>` : ''}
         </div>
-        <div class="flex items-center gap-1.5 mt-2">
+        <div class="flex items-center gap-1.5 mt-1.5">
           <div class="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
             <div class="h-full rounded-full transition-all duration-300" style="width: ${barraPreenchida}%; background-color: ${corBarraFinal};"></div>
           </div>
@@ -2435,23 +2446,20 @@ function renderTransactionsList() {
       ? `<span class="text-[9px] bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-extrabold"><i class="fa-solid fa-cloud-arrow-up text-[8px] mr-1"></i>Offline</span>`
       : '';
 
-    const isFixoAlimentacao =
-      t.cat === 'Gastos Fixos' &&
-      t.subCat === 'Alimentação' &&
-      (t.paymentMethod || '').trim().toLowerCase() === 'cartão: bradesco black';
-    let controleAlimBtn = '';
-    if (isFixoAlimentacao) {
-      const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
-      const totalSubGastos = subGastos.reduce((s, g) => s + (Number(g.amount) || 0), 0);
-      const restanteAlim = Number(t.amount) - totalSubGastos;
-      const txtRestante = showBigBalance ? `R$ ${restanteAlim.toFixed(2).replace('.', ',')}` : '•••••';
-      controleAlimBtn = `
-        <button onclick="openControleAlimentacaoModal('${t.id}')" class="mt-2 inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 transition">
-          <i class="fa-solid fa-utensils text-[9px]"></i>
-          <span>Controle • Resta: ${txtRestante}</span>
-        </button>
-      `;
-    }
+    // Bloquinho de anotações: abre em qualquer gasto (não só
+    // Alimentação/Bradesco). Quem já tem anotações fica destacado
+    // e mostra quantas são e quanto ainda resta do valor.
+    const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
+    const qtdAnotacoes = subGastos.length;
+    const totalSubGastos = subGastos.reduce((s, g) => s + (Number(g.amount) || 0), 0);
+    const restanteAnot = Number(t.amount) - totalSubGastos;
+    const txtRestanteAnot = showBigBalance ? `R$ ${restanteAnot.toFixed(2).replace('.', ',')}` : '•••••';
+    const anotacoesBtn = !isIncome ? `
+      <button onclick="openControleAlimentacaoModal('${t.id}')" title="Anotações" class="mt-2 inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1 rounded-lg transition ${qtdAnotacoes > 0 ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}">
+        <i class="fa-solid fa-note-sticky text-[9px]"></i>
+        <span>${qtdAnotacoes > 0 ? `Anotações (${qtdAnotacoes}) • Resta: ${txtRestanteAnot}` : 'Anotações'}</span>
+      </button>
+    ` : '';
 
     const valorExibicao = showBigBalance ? `${isIncome ? '+' : '-'} R$ ${Number(t.amount).toFixed(2).replace('.', ',')}` : '•••••';
 
@@ -2478,7 +2486,7 @@ function renderTransactionsList() {
               ${confirmado ? '✓ Registado' : '⏳ Pendente'}
             </button>
           </div>
-          ${controleAlimBtn}
+          ${anotacoesBtn}
         </div>
 
         <div class="flex flex-col items-end pl-2 shrink-0">
@@ -2522,6 +2530,21 @@ function renderInvestments(currentTx) {
   if (!investList) return;
 
   const invests = currentTx.filter(t => t.cat === 'Investimentos');
+
+  // Bloquinho de anotações (mesmo dos gastos do extrato).
+  const anotacoesBtnInvest = (t) => {
+    const subGastos = Array.isArray(t.subGastos) ? t.subGastos : [];
+    const qtdAnotacoes = subGastos.length;
+    const totalSubGastos = subGastos.reduce((s, g) => s + (Number(g.amount) || 0), 0);
+    const restanteAnot = Number(t.amount) - totalSubGastos;
+    const txtRestanteAnot = showBigBalance ? `R$ ${restanteAnot.toFixed(2).replace('.', ',')}` : '•••••';
+    return `
+      <button onclick="openControleAlimentacaoModal('${t.id}')" title="Anotações" class="mt-2 inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1 rounded-lg transition ${qtdAnotacoes > 0 ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}">
+        <i class="fa-solid fa-note-sticky text-[9px]"></i>
+        <span>${qtdAnotacoes > 0 ? `Anotações (${qtdAnotacoes}) • Resta: ${txtRestanteAnot}` : 'Anotações'}</span>
+      </button>
+    `;
+  };
   invests.sort((a, b) => {
     const timeA = a.createdAt ? (a.createdAt.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt).getTime()) : 0;
     const timeB = b.createdAt ? (b.createdAt.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt).getTime()) : 0;
@@ -2555,6 +2578,7 @@ function renderInvestments(currentTx) {
             </button>
             ${offlineBadge}
           </div>
+          ${anotacoesBtnInvest(t)}
         </div>
 
         <div class="flex flex-col items-end pl-2 shrink-0">
@@ -2992,7 +3016,7 @@ async function adicionarSubGastoAlimentacao(e) {
     document.getElementById('descGastoAlim').value = '';
     document.getElementById('valorGastoAlim').value = '';
     renderControleAlimentacao();
-    showToast("Gasto descontado do saldo de alimentação!");
+    showToast("Anotação registrada!");
   } catch (err) {
     console.error(err);
     showToast("Erro ao registrar gasto.", "error");
@@ -3005,8 +3029,8 @@ async function deletarSubGastoAlimentacao(subId) {
   if (!tx) return;
 
   const resp = await showConfirmDialog({
-    title: 'Excluir Gasto',
-    text: 'Deseja remover este gasto do controle de alimentação?',
+    title: 'Excluir anotação',
+    text: 'Deseja remover esta anotação?',
     confirmText: 'Excluir',
     isDanger: true
   });
@@ -3035,6 +3059,7 @@ async function deletarSubGastoAlimentacao(subId) {
 // ==========================================
 
 function switchTab(tab) {
+  fecharFiltroAvancado();
   ['resumo', 'extrato', 'invest', 'graficos'].forEach(t => {
     const el = document.getElementById(`tab-${t}`);
     if (el) {
