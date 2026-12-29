@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nosso-bolso-v5';
+const CACHE_NAME = 'nosso-bolso-v6';
 
 const ASSETS_TO_CACHE = [
   './',

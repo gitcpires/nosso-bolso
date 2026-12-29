@@ -181,6 +181,43 @@ function getMetasAtuais() {
   return { fixos: 50, gerais: 30, lazer: 10, invest: 10 };
 }
 
+// Conta das metas do mês. Entrada comum (sem destinoMeta) é
+// repartida nas porcentagens guardadas. Entrada marcada como
+// direta (destinoMeta: fixos/gerais/lazer/invest) entra inteira
+// só naquela meta: as outras metas ficam com o mesmo valor em
+// reais e só a porcentagem que cada uma representa do total de
+// entradas do mês é recalculada (pctEfetiva).
+const CHAVES_METAS = ['fixos', 'gerais', 'lazer', 'invest'];
+const NOMES_METAS = { fixos: 'Gastos Fixos', gerais: 'Gastos Gerais', lazer: 'Lazer', invest: 'Investimentos' };
+
+function ehEntradaTx(t) {
+  return t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra';
+}
+
+function calcularMetasDoMes(mes) {
+  const metas = getMetasAtuais();
+  const confirmadas = transactions.filter(t => t.month === (mes || activeMonth) && t.confirmado === true && ehEntradaTx(t));
+  const diretos = { fixos: 0, gerais: 0, lazer: 0, invest: 0 };
+  let incomeTotal = 0;
+  let incomeRepartir = 0;
+  confirmadas.forEach(t => {
+    incomeTotal += t.amount;
+    if (CHAVES_METAS.includes(t.destinoMeta)) {
+      diretos[t.destinoMeta] += t.amount;
+    } else {
+      incomeRepartir += t.amount;
+    }
+  });
+  const metasReais = {};
+  const pctEfetiva = {};
+  CHAVES_METAS.forEach(k => {
+    metasReais[k] = incomeRepartir * ((metas[k] || 0) / 100) + diretos[k];
+    pctEfetiva[k] = incomeTotal > 0 ? (metasReais[k] / incomeTotal) * 100 : (metas[k] || 0);
+  });
+  const totalDireto = CHAVES_METAS.reduce((s, k) => s + diretos[k], 0);
+  return { metas, incomeTotal, incomeRepartir, diretos, totalDireto, metasReais, pctEfetiva };
+}
+
 function mudarModoMetas(modo) {
   modoMetasAtual = modo;
   const btnPerc = document.getElementById('btnModoPerc');
@@ -198,15 +235,13 @@ function mudarModoMetas(modo) {
 }
 
 function carregarDadosMetasNoConfig() {
-  const metas = getMetasAtuais();
-  const currentTx = transactions.filter(t => t.month === activeMonth && t.confirmado);
-  const income = currentTx.filter(t => (t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra')).reduce((s, t) => s + t.amount, 0);
-  const baseEntradas = income > 0 ? income : 1;
+  const conta = calcularMetasDoMes();
+  const metas = conta.metas;
 
   ['Fixos', 'Gerais', 'Lazer', 'Invest'].forEach(catKey => {
     const keyLower = catKey.toLowerCase();
     const pct = metas[keyLower] || 0;
-    const valorDinheiro = baseEntradas * (pct / 100);
+    const valorDinheiro = conta.metasReais[keyLower];
 
     const labelEl = document.getElementById(`labelUnidade${catKey}`);
     if (labelEl) labelEl.innerText = modoMetasAtual === 'perc' ? '%' : 'R$';
@@ -220,19 +255,31 @@ function carregarDadosMetasNoConfig() {
         subEl.innerText = `= R$ ${valorDinheiro.toFixed(2)}`;
       } else {
         inputEl.value = valorDinheiro > 0 ? valorDinheiro.toFixed(2) : '';
-        subEl.innerText = `= ${pct.toFixed(1)}%`;
+        subEl.innerText = `= ${conta.pctEfetiva[keyLower].toFixed(1)}% do total`;
       }
     }
   });
+
+  const infoDireto = document.getElementById('metaDiretoInfo');
+  if (infoDireto) {
+    if (conta.totalDireto > 0) {
+      const partes = CHAVES_METAS.filter(k => conta.diretos[k] > 0)
+        .map(k => `R$ ${conta.diretos[k].toFixed(2)} direto para ${NOMES_METAS[k]}`);
+      infoDireto.innerText = `Neste mês: ${partes.join(' · ')}. Esse valor já está dentro da meta indicada e não é repartido nas outras.`;
+      infoDireto.classList.remove('hidden');
+    } else {
+      infoDireto.classList.add('hidden');
+    }
+  }
 
   const errEl = document.getElementById('metaConfigErrorMsg');
   if (errEl) errEl.classList.add('hidden');
 }
 
 function calcularConversaoMetas(catKey) {
-  const currentTx = transactions.filter(t => t.month === activeMonth && t.confirmado);
-  const income = currentTx.filter(t => (t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra')).reduce((s, t) => s + t.amount, 0);
-  const baseEntradas = income > 0 ? income : 1;
+  const conta = calcularMetasDoMes();
+  const baseRepartir = conta.incomeRepartir;
+  const baseTotal = conta.incomeTotal > 0 ? conta.incomeTotal : 1;
 
   const inputEl = document.getElementById(`cfgMeta${catKey.charAt(0).toUpperCase() + catKey.slice(1)}`);
   const subEl = document.getElementById(`subMeta${catKey.charAt(0).toUpperCase() + catKey.slice(1)}`);
@@ -241,11 +288,11 @@ function calcularConversaoMetas(catKey) {
   const val = parseFloat(inputEl.value) || 0;
 
   if (modoMetasAtual === 'perc') {
-    const emDinheiro = baseEntradas * (val / 100);
+    const emDinheiro = baseRepartir * (val / 100) + (conta.diretos[catKey] || 0);
     subEl.innerText = `= R$ ${emDinheiro.toFixed(2)}`;
   } else {
-    const emPerc = (val / baseEntradas) * 100;
-    subEl.innerText = `= ${emPerc.toFixed(1)}%`;
+    const emPerc = (val / baseTotal) * 100;
+    subEl.innerText = `= ${emPerc.toFixed(1)}% do total`;
   }
 
   const fixosVal = parseFloat(document.getElementById('cfgMetaFixos')?.value) || 0;
@@ -268,10 +315,10 @@ function calcularConversaoMetas(catKey) {
       }
     } else {
       const somaDinheiro = fixosVal + geraisVal + lazerVal + investVal;
-      const diferencaDinheiro = baseEntradas - somaDinheiro;
+      const diferencaDinheiro = conta.incomeTotal - somaDinheiro;
 
       if (Math.abs(diferencaDinheiro) < 0.01) {
-        spanRestante.innerHTML = `<span class="text-emerald-600 font-extrabold">✓ Total: R$ ${baseEntradas.toFixed(2)}</span>`;
+        spanRestante.innerHTML = `<span class="text-emerald-600 font-extrabold">✓ Total: R$ ${conta.incomeTotal.toFixed(2)}</span>`;
       } else if (diferencaDinheiro > 0) {
         spanRestante.innerHTML = `<span class="text-amber-600 font-bold">Faltam R$ ${diferencaDinheiro.toFixed(2)}</span>`;
       } else {
@@ -283,9 +330,7 @@ function calcularConversaoMetas(catKey) {
 
 async function salvarMetasGrupoConfig(e) {
   e.preventDefault();
-  const currentTx = transactions.filter(t => t.month === activeMonth && t.confirmado);
-  const income = currentTx.filter(t => (t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra')).reduce((s, t) => s + t.amount, 0);
-  const baseEntradas = income > 0 ? income : 1;
+  const conta = calcularMetasDoMes();
 
   let fixosInput = document.getElementById('cfgMetaFixos').value;
   let geraisInput = document.getElementById('cfgMetaGerais').value;
@@ -307,12 +352,33 @@ async function salvarMetasGrupoConfig(e) {
 
   let somaCalculada = 0;
   if (modoMetasAtual === 'dinheiro') {
+    const valores = { fixos, gerais, lazer, invest };
     const somaDinheiro = fixos + gerais + lazer + invest;
-    somaCalculada = Math.round((somaDinheiro / baseEntradas) * 10000) / 100;
-    fixos = (fixos / baseEntradas) * 100;
-    gerais = (gerais / baseEntradas) * 100;
-    lazer = (lazer / baseEntradas) * 100;
-    invest = (invest / baseEntradas) * 100;
+    // O valor direto já está dentro da meta: a porcentagem
+    // guardada é só sobre as entradas repartidas.
+    const abaixoDoDireto = CHAVES_METAS.find(k => valores[k] < conta.diretos[k] - 0.005);
+    if (abaixoDoDireto) {
+      errorDiv.innerText = `A meta de ${NOMES_METAS[abaixoDoDireto]} não pode ficar abaixo dos R$ ${conta.diretos[abaixoDoDireto].toFixed(2)} que entraram direto para ela neste mês.`;
+      errorDiv.classList.remove('hidden');
+      return;
+    }
+    if (conta.incomeRepartir <= 0) {
+      if (Math.abs(somaDinheiro - conta.incomeTotal) > 0.01) {
+        errorDiv.innerText = `A soma das metas deve ser o total de entradas do mês: R$ ${conta.incomeTotal.toFixed(2)}.`;
+        errorDiv.classList.remove('hidden');
+        return;
+      }
+      // Só houve entrada direta: mantém as porcentagens guardadas.
+      fixos = conta.metas.fixos; gerais = conta.metas.gerais;
+      lazer = conta.metas.lazer; invest = conta.metas.invest;
+      somaCalculada = 100;
+    } else {
+      somaCalculada = Math.round(((somaDinheiro - conta.totalDireto) / conta.incomeRepartir) * 10000) / 100;
+      fixos = ((fixos - conta.diretos.fixos) / conta.incomeRepartir) * 100;
+      gerais = ((gerais - conta.diretos.gerais) / conta.incomeRepartir) * 100;
+      lazer = ((lazer - conta.diretos.lazer) / conta.incomeRepartir) * 100;
+      invest = ((invest - conta.diretos.invest) / conta.incomeRepartir) * 100;
+    }
   } else {
     somaCalculada = Math.round((fixos + gerais + lazer + invest) * 100) / 100;
   }

@@ -459,6 +459,18 @@
           </div>
         </div>
 
+        <div id="containerDestinoMeta" class="hidden">
+          <label class="block text-xs font-bold text-slate-500 mb-1">Destino nas metas</label>
+          <select id="txDestinoMeta" class="w-full rounded-[1rem] border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-bold focus:outline-none bg-white dark:bg-slate-800 dark:text-white">
+            <option value="">Repartir nas metas (padrão)</option>
+            <option value="fixos">Direto para Gastos Fixos</option>
+            <option value="gerais">Direto para Gastos Gerais</option>
+            <option value="lazer">Direto para Lazer</option>
+            <option value="invest">Direto para Investimentos</option>
+          </select>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Direto: o valor inteiro entra só nessa meta e as outras não mudam.</p>
+        </div>
+
         <div>
           <label class="block text-xs font-bold text-slate-500 mb-1">Forma de Pagamento</label>
           <select id="txPaymentMethod" required onchange="toggleParcelasUI()" class="w-full rounded-[1rem] border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-bold focus:outline-none bg-white dark:bg-slate-800 dark:text-white">
@@ -583,6 +595,7 @@
                   <span id="subMetaInvest" class="text-[8px] text-slate-400 block text-center mt-1">--</span>
                 </div>
               </div>
+              <div id="metaDiretoInfo" class="hidden text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/40 rounded-lg px-2.5 py-2"></div>
               <div class="text-center"><span id="metaTotalRestante" class="text-[10px] font-bold"></span></div>
               <div id="metaConfigErrorMsg" class="text-[10px] font-bold text-rose-600 bg-rose-50 p-2 rounded-lg text-center hidden"></div>
               <button type="submit" class="w-full py-3 bg-brand-green text-white rounded-xl text-xs font-extrabold mt-1 shadow-sm">Guardar Novas Metas</button>

@@ -23,11 +23,11 @@ function renderAll() {
   const leisure = currentTxConfirmadas.filter(t => t.cat === 'Lazer').reduce((a, b) => a + b.amount, 0);
   const invest = currentTxConfirmadas.filter(t => t.cat === 'Investimentos').reduce((a, b) => a + b.amount, 0);
 
-  const metas = getMetasAtuais();
-  const baseEntradas = income > 0 ? income : 1; 
+  const contaMetas = calcularMetasDoMes();
 
-  const criarCardMetaVisualNovo = (titulo, icone, corBgIcon, corTextoIcon, corBarra, gasto, pctMeta, extraClass = 'rounded-[1rem]') => {
-    const metaEmReais = baseEntradas * (pctMeta / 100);
+  const criarCardMetaVisualNovo = (titulo, icone, corBgIcon, corTextoIcon, corBarra, gasto, chaveMeta, extraClass = 'rounded-[1rem]') => {
+    const metaEmReais = contaMetas.metasReais[chaveMeta];
+    const pctMeta = contaMetas.pctEfetiva[chaveMeta];
     const pctGasto = metaEmReais > 0 ? (gasto / metaEmReais) * 100 : 0;
     const barraPreenchida = Math.min(pctGasto, 100);
     // Compara em centavos: sem arredondar, um gasto exatamente
@@ -60,7 +60,7 @@ function renderAll() {
           </div>
           <span class="text-[10px] font-bold text-slate-700 dark:text-slate-200">${titulo}</span>
           ${estourada ? '<i class="fa-solid fa-triangle-exclamation text-rose-500 text-[10px]"></i>' : ''}
-          <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${Number(pctMeta.toFixed(2))}%</span>
+          <span class="ml-auto text-[13px] font-black text-slate-800 dark:text-slate-100">${Number(pctMeta.toFixed(1))}%</span>
         </div>
         <div>
           <div class="text-[17px] font-black text-slate-900 dark:text-white leading-tight truncate">${txtGasto}</div>
@@ -79,23 +79,23 @@ function renderAll() {
 
   // Faixa de aviso + toast quando uma meta estoura.
   const categoriasMetas = [
-    { titulo: 'Gastos Fixos', gasto: fixed, pctMeta: metas.fixos },
-    { titulo: 'Gastos Gerais', gasto: general, pctMeta: metas.gerais },
-    { titulo: 'Lazer', gasto: leisure, pctMeta: metas.lazer },
-    { titulo: 'Investimentos', gasto: invest, pctMeta: metas.invest }
+    { titulo: 'Gastos Fixos', gasto: fixed, chave: 'fixos' },
+    { titulo: 'Gastos Gerais', gasto: general, chave: 'gerais' },
+    { titulo: 'Lazer', gasto: leisure, chave: 'lazer' },
+    { titulo: 'Investimentos', gasto: invest, chave: 'invest' }
   ];
   const metasEstouradas = categoriasMetas
-    .map(c => ({ titulo: c.titulo, excesso: Math.round((c.gasto - baseEntradas * (c.pctMeta / 100)) * 100) / 100, metaEmReais: baseEntradas * (c.pctMeta / 100) }))
+    .map(c => ({ titulo: c.titulo, excesso: Math.round((c.gasto - contaMetas.metasReais[c.chave]) * 100) / 100, metaEmReais: contaMetas.metasReais[c.chave] }))
     .filter(c => c.metaEmReais > 0 && c.excesso > 0);
   atualizarAlertaMetas(metasEstouradas);
 
   const containerCat = document.getElementById('cardsCategoryContainer');
   if (containerCat) {
     containerCat.innerHTML = `
-      ${criarCardMetaVisualNovo('Gastos Fixos', 'fa-bullseye', 'bg-blue-50 dark:bg-blue-900/30', 'text-blue-600 dark:text-blue-400', '#2563eb', fixed, metas.fixos)}
-      ${criarCardMetaVisualNovo('Gastos Gerais', 'fa-star', 'bg-amber-50 dark:bg-amber-900/30', 'text-amber-500 dark:text-amber-400', '#10b981', general, metas.gerais)}
-      ${criarCardMetaVisualNovo('Lazer', 'fa-cart-shopping', 'bg-purple-50 dark:bg-purple-900/30', 'text-purple-600 dark:text-purple-400', '#a855f7', leisure, metas.lazer, 'rounded-[1rem] rounded-br-[2rem]')}
-      ${criarCardMetaVisualNovo('Investimentos', 'fa-chart-column', 'bg-amber-50 dark:bg-amber-900/30', 'text-amber-500 dark:text-amber-400', '#f59e0b', invest, metas.invest, 'rounded-[1rem] rounded-bl-[2rem]')}
+      ${criarCardMetaVisualNovo('Gastos Fixos', 'fa-bullseye', 'bg-blue-50 dark:bg-blue-900/30', 'text-blue-600 dark:text-blue-400', '#2563eb', fixed, 'fixos')}
+      ${criarCardMetaVisualNovo('Gastos Gerais', 'fa-star', 'bg-amber-50 dark:bg-amber-900/30', 'text-amber-500 dark:text-amber-400', '#10b981', general, 'gerais')}
+      ${criarCardMetaVisualNovo('Lazer', 'fa-cart-shopping', 'bg-purple-50 dark:bg-purple-900/30', 'text-purple-600 dark:text-purple-400', '#a855f7', leisure, 'lazer', 'rounded-[1rem] rounded-br-[2rem]')}
+      ${criarCardMetaVisualNovo('Investimentos', 'fa-chart-column', 'bg-amber-50 dark:bg-amber-900/30', 'text-amber-500 dark:text-amber-400', '#f59e0b', invest, 'invest', 'rounded-[1rem] rounded-bl-[2rem]')}
     `;
   }
 
@@ -505,8 +505,8 @@ function renderTransactionsList() {
   // Saldo até a meta: quando o extrato está filtrado por uma
   // única categoria com meta (ex.: clicou no cartão da categoria),
   // mostra quanto ainda falta para a meta do mês. Usa a mesma
-  // conta do cartão: meta = entradas confirmadas x % da meta,
-  // gasto = lançamentos confirmados da categoria no mês.
+  // conta do cartão (calcularMetasDoMes, incluindo entrada
+  // direta para a meta).
   const saldoMetaBox = document.getElementById('saldoMetaBox');
   const saldoMetaLabel = document.getElementById('saldoMetaLabel');
   const saldoMetaValue = document.getElementById('saldoMetaValue');
@@ -519,15 +519,15 @@ function renderTransactionsList() {
     esconderSaldoMeta();
   } else if (filtrosSelecionados.categoria.size === 1) {
     const categoriaUnica = Array.from(filtrosSelecionados.categoria)[0];
-    const metas = getMetasAtuais();
-    const pctPorCategoria = { 'Gastos Fixos': metas.fixos, 'Gastos Gerais': metas.gerais, 'Lazer': metas.lazer, 'Investimentos': metas.invest };
-    const pctMeta = pctPorCategoria[categoriaUnica];
-    if (pctMeta === undefined) {
+    const chavePorCategoria = { 'Gastos Fixos': 'fixos', 'Gastos Gerais': 'gerais', 'Lazer': 'lazer', 'Investimentos': 'invest' };
+    const chaveMeta = chavePorCategoria[categoriaUnica];
+    if (chaveMeta === undefined) {
       esconderSaldoMeta();
     } else {
       const confirmadasMes = transacoesDoMesAtivo.filter(t => t.confirmado === true);
-      const income = confirmadasMes.filter(t => t.type === 'INCOME' || t.cat === 'Salário' || t.cat === 'Renda Extra').reduce((s, t) => s + t.amount, 0);
-      const metaEmReais = income * (pctMeta / 100);
+      const contaMetas = calcularMetasDoMes();
+      const income = contaMetas.incomeTotal;
+      const metaEmReais = contaMetas.metasReais[chaveMeta];
       const gasto = confirmadasMes.filter(t => t.cat === categoriaUnica).reduce((s, t) => s + t.amount, 0);
       // Compara em centavos, igual ao cartão: só passa da meta
       // quando ultrapassa de verdade, nem que seja 1 centavo.
@@ -574,6 +574,7 @@ function renderTransactionsList() {
     
     const catBadge = t.cat ? `<span class="text-[9px] bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full font-bold">${t.cat}</span>` : '';
     const subCatBadge = t.subCat ? `<span class="text-[9px] bg-purple-50 dark:bg-slate-800 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold">${t.subCat}</span>` : '';
+    const destinoBadge = (isIncome && NOMES_METAS[t.destinoMeta]) ? `<span class="text-[9px] bg-emerald-50 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">🎯 Direto: ${NOMES_METAS[t.destinoMeta]}</span>` : '';
     const paymentBadge = labelPagamento ? `<span class="text-[9px] bg-amber-50 dark:bg-slate-800 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">${labelPagamento}</span>` : '';
     const userBadge = autorNome
       ? `<span class="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold"><i class="fa-solid fa-user text-[8px] mr-1"></i>${autorNome}</span>`
@@ -607,6 +608,7 @@ function renderTransactionsList() {
           <div class="flex flex-wrap items-center gap-1.5">
             ${catBadge}
             ${subCatBadge}
+            ${destinoBadge}
             ${paymentBadge}
             ${userBadge}
             ${offlineBadge}
