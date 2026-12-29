@@ -20,7 +20,10 @@ function openNewTxModal() {
   const recEl = document.getElementById('txRecorrente');
   if (recEl) recEl.checked = false;
 
-  selecionarTipoTx('EXPENSE'); 
+  const destinoEl = document.getElementById('txDestinoMeta');
+  if (destinoEl) destinoEl.value = '';
+
+  selecionarTipoTx('EXPENSE');
   document.getElementById('newTxModal').classList.remove('hidden'); 
 }
 
@@ -41,6 +44,9 @@ function openEditTransaction(id) {
 
   const isIncome = tx.type === 'INCOME' || tx.cat === 'Salário' || tx.cat === 'Renda Extra';
   selecionarTipoTx(isIncome ? 'INCOME' : 'EXPENSE');
+
+  const destinoEl = document.getElementById('txDestinoMeta');
+  if (destinoEl) destinoEl.value = isIncome ? (tx.destinoMeta || '') : '';
 
   const paymentMethodEl = document.getElementById('txPaymentMethod');
   if (paymentMethodEl) paymentMethodEl.value = tx.paymentMethod || 'PIX';
@@ -144,6 +150,7 @@ async function handleSaveTransaction(e) {
   const cat = document.getElementById('txCat').value;
   
   const subCat = type === 'INCOME' ? '' : (document.getElementById('txSubCat')?.value || 'Outros');
+  const destinoMeta = type === 'INCOME' ? (document.getElementById('txDestinoMeta')?.value || '') : '';
   const paymentMethod = document.getElementById('txPaymentMethod').value;
   const ehCartao = isMetodoCartao(paymentMethod);
   const ehRecorrente = !editingTxId && type === 'EXPENSE' && document.getElementById('txRecorrente')?.checked;
@@ -177,7 +184,7 @@ async function handleSaveTransaction(e) {
       const txData = {
         desc: descOriginal,
         amount: amountTotal,
-        type, cat, subCat, paymentMethod, tipoCartao,
+        type, cat, subCat, destinoMeta, paymentMethod, tipoCartao,
         month: `${mesesNomes[mesIndexBase]} ${anoBase}`,
         date: dateStr,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -199,7 +206,7 @@ async function handleSaveTransaction(e) {
         batch.set(novoDocRef, {
           desc: `${descOriginal} (Assinatura)`,
           amount: amountTotal,
-          type, cat, subCat, paymentMethod, tipoCartao,
+          type, cat, subCat, destinoMeta, paymentMethod, tipoCartao,
           month: mesStringFinal,
           date: dataParcelaStr,
           confirmado: false,
@@ -232,7 +239,7 @@ async function handleSaveTransaction(e) {
         batch.set(novoDocRef, {
           desc: descFinal,
           amount: valorParcela,
-          type, cat, subCat, paymentMethod, tipoCartao,
+          type, cat, subCat, destinoMeta, paymentMethod, tipoCartao,
           month: mesStringFinal,
           date: dataParcelaStr,
           confirmado: false,
@@ -412,6 +419,7 @@ function toggleTxTypeUI() {
   const labelSaida = document.getElementById('labelTabSaida');
   const selectCat = document.getElementById('txCat');
   const containerSubCat = document.getElementById('containerSubCat');
+  const containerDestino = document.getElementById('containerDestinoMeta');
   const containerRec = document.getElementById('containerRecorrencia');
   const selectPayment = document.getElementById('txPaymentMethod');
 
@@ -422,6 +430,7 @@ function toggleTxTypeUI() {
     if (labelSaida) labelSaida.className = "w-1/2 text-center py-2.5 text-xs font-extrabold rounded-[1rem] cursor-pointer text-slate-500 dark:text-slate-400 transition";
     
     if (containerSubCat) containerSubCat.classList.add('hidden');
+    if (containerDestino) containerDestino.classList.remove('hidden');
     if (containerRec) containerRec.classList.add('hidden');
 
     selectPayment.innerHTML = `
@@ -439,6 +448,7 @@ function toggleTxTypeUI() {
     if (labelEntrada) labelEntrada.className = "w-1/2 text-center py-2.5 text-xs font-extrabold rounded-[1rem] cursor-pointer text-slate-500 dark:text-slate-400 transition";
     
     if (containerSubCat) containerSubCat.classList.remove('hidden');
+    if (containerDestino) containerDestino.classList.add('hidden');
     if (containerRec && !editingTxId) containerRec.classList.remove('hidden');
 
     let opcoesPagamento = `<option value="PIX">⚡ PIX</option>`;
